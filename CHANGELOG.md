@@ -4,6 +4,16 @@ Notable changes, newest first, in the form of [Keep a Changelog](https://keepach
 
 Changes up to 0.17.0 are in [the 0.17.0 changelog](https://github.com/o3co/auth.provider/blob/v0.17.0/CHANGELOG.md).
 
+## [0.19.3] - 2026-12-02
+
+### Security
+
+- `app-output`: a generated app's image kept the npm and npx of Node's image, which the app never runs, and the packages npm bundles carried known vulnerabilities (vulnerable components in the image). The stage the app runs in now removes npm, npx, corepack and yarn, so it holds no package manager but apk, and the release check refuses an image that holds one. An app generated before replaces one line of its Dockerfile with two, or is generated again, and its image is rebuilt and redeployed ([U-0.19-149](docs/migration.md#u-0.19-149)).
+
+### Changed
+
+- `app-output`: a generated app's image builds on `node:24.23-alpine`, Node 24's latest minor (24.23.0, 2026-11-30), as the 24.22 minor gets no more fixes. An app generated before keeps its `FROM` lines; moving them to the latest 24.x minor at each Node.js security release is [U-0.19-104](docs/migration.md#u-0.19-104)'s rule.
+
 ## [0.19.2] - 2026-11-13
 
 ### Security
