@@ -4,6 +4,14 @@ Notable changes, newest first, in the form of [Keep a Changelog](https://keepach
 
 Changes up to 0.17.0 are in [the 0.17.0 changelog](https://github.com/o3co/auth.provider/blob/v0.17.0/CHANGELOG.md).
 
+## [0.19.3] - 2026-12-10
+
+### Security
+
+- `app-output`: a generated app's image kept the npm and npx of Node's image, which the app never runs, and the packages npm bundles carried known vulnerabilities (vulnerable components in the image). The stage the app runs in now removes npm, npx, corepack and yarn, so it holds no package manager but apk, and the release check refuses an image that holds one. An app generated before replaces one line of its Dockerfile with two, or is generated again, and its image is rebuilt and redeployed ([U-0.19-149](docs/migration.md#u-0.19-149)).
+- `app-output`: a generated app's image builds on `node:24.24-alpine`, Node 24's latest minor, which carries the fixes of Node.js's December 2026 security release (TLS and mTLS certificate and hostname checks, and HTTP/2 denial of service, among others). The 24.22 and 24.23 minors get none of them. An app generated before keeps its `FROM` lines: move them to `node:24.24-alpine` and rebuild and redeploy its image, as [U-0.19-104](docs/migration.md#u-0.19-104)'s rule asks at each Node.js security release.
+- Tooling alone, nothing published: typedoc, which builds the API site, takes minimatch 11.0.10 (#2936).
+
 ## [0.19.2] - 2026-11-13
 
 ### Security
