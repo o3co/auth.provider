@@ -1,8 +1,9 @@
 import { policy } from "@mod/http";
-import { contract } from "@mod/kernel";
+import { contract, extensionPoint } from "@mod/kernel";
 
 export interface Window {
 	readonly limit: number;
+	/** At most `windowCeilingMs` (a day): a longer window is refused with a TypeError, nothing counted. */
 	readonly ms: number;
 }
 
@@ -11,8 +12,18 @@ export type Counted =
 	/** `retryAfterMs` is a hint: the store judges the window by its own clock. */
 	| { readonly kind: "limited"; readonly retryAfterMs: number };
 
+/**
+ * The longest window `hit` counts, one day: a count is kept at most this long, so it is what both
+ * window spaces declare as their bound. rate-limit's own, not raised for a caller; a longer window
+ * is the project owner's decision. A caller bounds its setting by it.
+ */
+export const windowCeilingMs = 86_400_000;
+
 export interface RateLimit {
-	/** Counts one use of `key` in the window `name`; throws Unavailable when it cannot count. */
+	/**
+	 * Counts one use of `key` in the window `name`; throws Unavailable when it cannot count. A window
+	 * longer than `windowCeilingMs` is refused with a TypeError, nothing counted.
+	 */
 	hit(name: string, key: string, window: Window): Promise<Counted>;
 }
 
@@ -96,9 +107,9 @@ export type Released =
 	| { readonly kind: "unchanged"; readonly fixedAt?: number };
 
 export interface Lockouts {
-	/** Throws Unavailable when it cannot tell. */
+	/** Throws Unavailable when it cannot tell, and on a dropped key. */
 	check(name: string, key: string, policy: LockoutPolicy): Promise<Lockout>;
-	/** Records a failure, always writing; answers the state it leaves. */
+	/** Records a failure, always writing but on a dropped key, which is unavailable; answers the state it leaves. */
 	failed(name: string, key: string, policy: LockoutPolicy): Promise<Lockout>;
 	/**
 	 * Takes one attempt before a guess is judged, as one write: a key already held stays held and
@@ -109,8 +120,12 @@ export interface Lockouts {
 	succeeded(name: string, key: string, policy: LockoutPolicy, reservation?: number): Promise<void>;
 	/** Hands back an attempt reserved for a guess that was never judged; the run goes on without it. */
 	abandoned(name: string, key: string, policy: LockoutPolicy, reservation: number): Promise<void>;
+	/** Throws Unavailable on a dropped key. */
 	standing(name: string, key: string, policy: LockoutPolicy): Promise<Standing>;
-	/** Releases in one write, judged when written, advancing the generation; the caller decides when that is allowed. */
+	/**
+	 * Releases in one write, judged when written, advancing the generation; the caller decides when
+	 * that is allowed. A dropped key is unavailable and never released, `whole` included.
+	 */
 	releaseUnder(
 		name: string,
 		key: string,
@@ -120,6 +135,17 @@ export interface Lockouts {
 }
 
 export const lockouts = contract<Lockouts>("rate-limit.lockouts");
+
+/** A lockout name whose keys are subject ids: erasing a subject drops its key under each one. */
+export interface SubjectLockout {
+	readonly name: string;
+}
+
+/** Contributed by the module locking by subject; a name contributed twice refuses the boot. */
+export const subjectLockouts = extensionPoint<SubjectLockout>("rate-limit.subject-lockouts", {
+	multiplicity: "keyed",
+	keyOf: (lockout) => lockout.name,
+});
 
 /** Why a policy cannot be used, or nothing. */
 export function lockoutProblem(policy: LockoutPolicy): string | undefined {

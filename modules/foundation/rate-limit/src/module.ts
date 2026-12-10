@@ -1,20 +1,41 @@
 import { audit } from "@mod/audit";
-import { marks, policies } from "@mod/http";
+import { erasers } from "@mod/erasure-extensions";
+import { marks, policies } from "@mod/http-server";
 import { contract, defineModule, isUnavailable, Unavailable } from "@mod/kernel";
 import { type Counter, instruments, counter as metricCounter } from "@mod/metrics";
 import { type Space, type Store, spaces, store } from "@mod/store";
 import { z } from "zod";
-import { attemptLimit, lockouts, type RateLimit, rateLimit, type Window } from "./contract.ts";
-import { lockoutCounter, lockoutSpace, storedStates } from "./lockout.ts";
+import {
+	attemptLimit,
+	lockouts,
+	type RateLimit,
+	rateLimit,
+	subjectLockouts,
+	type Window,
+	windowCeilingMs,
+} from "./contract.ts";
+import { lockoutEraser } from "./drop/drop.ts";
+import { lockoutCounter, lockoutSpace, storedStates } from "./lockout/lockout.ts";
 import { partitionOf, retryAfterMs } from "./partition.ts";
 import { limitingAttempts, limitingRequests, perSourceMark } from "./per-source.ts";
+import { withinCeiling } from "./window.ts";
 
-/** Kept from eviction, which a flood of requests could otherwise force to reset the count. */
-const windows: Space = { name: "rate-limit.windows", guarantees: ["no-eviction"] };
+/**
+ * Kept from eviction, which a flood of requests could otherwise force to reset the count. A key may
+ * be derived from a subject, so the space is `pseudonymous`, each count kept at most the ceiling.
+ */
+const windows: Space = {
+	name: "rate-limit.windows",
+	guarantees: ["no-eviction"],
+	subjectData: "pseudonymous",
+	boundedMs: windowCeilingMs,
+};
 /** Also replicated: losing a count over a failover would lift a limit that guards credentials. */
 const attemptWindows: Space = {
 	name: "rate-limit.attempts",
 	guarantees: ["no-eviction", "replicated"],
+	subjectData: "pseudonymous",
+	boundedMs: windowCeilingMs,
 };
 
 type Limit = "attempts" | "requests";
@@ -24,6 +45,7 @@ const uncounted = contract<Counter<"limit">>("rate-limit.uncounted");
 
 function counter(saved: Store, space: Space, limit: Limit, told: Told): RateLimit {
 	const count = async (name: string, key: string, window: Window) => {
+		withinCeiling(window);
 		const counted = await saved.count(
 			{ space, partition: partitionOf(name, key), name: "n" },
 			window,
@@ -58,7 +80,7 @@ const section = z.strictObject({
 });
 
 export default defineModule(
-	{ name: "rate-limit", replicaSafe: true, section, takes: [audit, store] },
+	{ name: "rate-limit", replicaSafe: true, section, takes: [audit, store, subjectLockouts] },
 	(m) => [
 		m.provide(uncounted).by(() =>
 			metricCounter({
@@ -84,6 +106,12 @@ export default defineModule(
 			}),
 		),
 		m.provide(lockouts).by(async (c) => lockoutCounter(storedStates(await c.get(store)))),
+		// Its build takes only the store and the names, and collects no `probes`, as an eraser's must.
+		m
+			.contribute(erasers)
+			.by(async (c) =>
+				lockoutEraser(storedStates(await c.get(store)), await c.collect(subjectLockouts)),
+			),
 		m
 			.contribute(policies)
 			.by(async (c) =>

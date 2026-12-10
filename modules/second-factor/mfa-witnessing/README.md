@@ -19,13 +19,14 @@
   - It reads the factors again after marking: a mark it set beside nothing counting (a reset took the factors meanwhile) goes, by `withdraw` where offered; a mark still standing beside nothing counting after a withdraw is `inconsistent`. After that removal it reads again and marks anew where one counts, three times at most; every mark it makes is checked so, and past the last it is unavailable, leaving at worst a factor unmarked.
   - Unavailable where the witness or `mfa` cannot answer, named `mfa` as `mfa` names it.
   - Unavailable too where a reset lands between its last read of the factors and its last read of the witness, though neither then holds anything; asked again, it answers `none`.
+- The generated app's `witness-backfill` script, declared in the manifest's `appEntries`: it settles each subject read through `witnessBackfill` and counts the answers, in this order: `marked`, `held`, `none`, `unclaimed`, `inconsistent`. Its counts carry no subject, configured value or error's words.
 - Audit event `mfa.enrollment_inconsistent`, declared in `./audit-events`.
 
 ## Invariants
 - A mark follows a written factor: between a binding's write and its mark the factor stands unwitnessed, and a write that fails leaves no mark.
 - This package never decides to remove a mark it did not set, as it may be a store that lost its factors; a reset does, the token it read alone and only where `after` is `none`. It keeps its mark's token only while its enroll answered the mark is that token's, and removes nothing without it.
 - Where the witness offers `withdraw`, its removal takes its own mark alone. Where it does not, it clears, which takes whatever mark stands, so its clear of its own may still take another's (below).
-- A binding that took this call's mark for its own, by its enroll or its read, is left with no mark by this call's removal; this call then reads again and marks anew. A withdraw unavailable is sent again with the same token.
+- A binding that took this call's mark for its own, by its enroll or its read, is left with no mark by this call's removal; this call then reads again and marks anew. An enroll or a withdraw unavailable is sent again three times, a fixed margin for a witness briefly out; a withdraw is sent again with the same token.
 - At either limit, or where the read again, the mark anew or the withdraw stays unavailable, or the process stops, a removal of its own mark is not followed by a mark anew: the factor stands unmarked until a later binding or backfill marks it.
 - Without `withdraw`, a clear of its own mark can also take a binding's mark set just before it; where the store also loses that binding's factor before the next read, the subject reads as never enrolled.
 - Boot is refused without exactly one witness composed.

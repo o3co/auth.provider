@@ -13,6 +13,7 @@ How a maintainer cuts a release. The release workflow (`release.yml`) does the b
 - [When a publish stops partway](#when-a-publish-stops-partway)
 - [When the release finds no evidence](#when-the-release-finds-no-evidence)
 - [A security release](#a-security-release)
+- [A patch from main](#a-patch-from-main)
 - [The API site](#the-api-site)
 - [After the release](#after-the-release)
 
@@ -26,7 +27,7 @@ A change that breaks one of these is a major version after 1.0, and a minor vers
 
 1. **HTTP**: the routes, their methods and parameters, and their answers (status, error code, body members), as [the route reference](routes.md) lists them.
 2. **Configuration**: each setting's key, type, bounds and default, as [the configuration reference](configuration.md) lists them. A value refused at boot that was accepted before is a break.
-3. **Module contracts**: what each package exports at `.` and `./module`, the names of the modules an app composes, and the contract tests a package offers (`*Contract`) for implementations of its contracts. The rest of `./testing` (fakes, configuration builders) is offered as is.
+3. **Module contracts**: what each package exports at `.` and `./module`, the names of the modules an app composes, and the contract tests a package offers (`*Contract`) for implementations of its contracts. The rest of `./testing` (fakes, configuration builders) is offered as is. An entry a package keeps for named takers (`takenBy`) is published, as its takers load it at runtime. It is not part of the package's semver surface for anyone else: it changes together with its takers, which are released in the same release, and a deployment's own code must not import it. G31, which enforces this in the repository, does not run in a deployment.
 4. **Audit events**: each kind and its attributes, as [the audit event reference](audit-events.md) lists them.
 5. **Metrics**: each metric's name, type and labels.
 6. **Data at rest**: a version reads what the version before it wrote to the store, so an upgrade needs no migration of stored records. A version reads its own record format and the one before it (N and N−1) and writes its own, as [design.md's Decisions](design.md#decisions) fix it; a change across more than one format at once is not offered, and a minor version that changes a format says so with an upgrade notice.
@@ -58,14 +59,14 @@ A feature that follows an Internet-Draft is preview until the draft is published
 What an outside party can reach, and what the provider reaches out to, grows only on purpose:
 
 - A new route, setting, outbound call or place a secret is kept opens only where the operator asks for it: by composing the module that brings it, or by writing the setting. A new default that opens one in a module already composed counts as opening it, and so needs the maintainers' agreement, as one that is on with no setting does.
-- What opens is declared: a route's marks and its reasons, which `http` checks at boot ([the route reference](routes.md)); a setting that weakens a guarantee is named `accept-*` and warns at each boot, or is named among the declared exceptions in [the security model](security-model.md).
+- What opens is declared: a route's marks and its reasons, which `http-server` checks at boot ([the route reference](routes.md)); a setting that weakens a guarantee is named `accept-*` and warns at each boot, or is named among the declared exceptions in [the security model](security-model.md).
 - What nothing uses any more is removed through [Deprecation](#deprecation).
 
 ### Upgrade notices
 
 Each change an operator must act on to upgrade carries a numbered notice, `U-<minor>-<n>` numbered within the minor version that brings the change (`U-0.19-3`), at its line in the changelog and at its entry in [the migration guide](migration.md). A notice states what to change, and how to tell whether a deployment is affected. An operator checks off the notices between the version they run and the one they move to; a release with none says so.
 
-In the migration guide, a notice is an item that starts with its anchor, its bold id and a colon, then its bold headline (`<a id="u-0.19-3"></a>**U-0.19-3**: **…**`), says what to change, and ends with what it affects (`Affected: …`, its last sentence or its last sub-item); the minor's section opens with a table of its notices (notice, what to do, affected). The changelog line links to it (`docs/migration.md#u-0.19-3`). Once a release, a release candidate included, carries a notice, its number stays: a later notice takes the next number.
+In the migration guide, a notice is an item that starts with its anchor, its bold id and a colon, then its bold headline (`<a id="u-0.19-3"></a>**U-0.19-3**: **…**`), says what to change, and ends with what it affects (`Affected: …`, its last sentence or its last sub-item); the minor's section opens with a table of its notices (notice, what to do, affected, and whether boot tells you: yes only where every deployment it affects is refused at boot until it acts, the refusal naming what to set or compose), followed by the notices by module, where the notice is listed under each module whose composition, settings or exports it changes, or under every deployment or code of your own. The changelog line links to it (`docs/migration.md#u-0.19-3`). Once a release, a release candidate included, carries a notice, its number stays: a later notice takes the next number.
 
 ## What a release publishes
 
@@ -89,12 +90,12 @@ Tag the merge commit on `main` as `v<version>` and push the tag. Only those the 
 
 ## What the workflow does
 
-It runs in four jobs before the API site's. `evidence` reads the CI runs, and nothing else. `pack` runs the checks and packs, and `sbom` makes the lists; both run what the release packed, and read alone. `publish` alone holds what publishing takes (its OIDC token and writing the release), in the `npm-publish` environment, and runs nothing the release packed. The API site's own two jobs build it where nothing can write, then push it in a job that runs none of the build's code.
+It runs in four jobs before the API site's, and a fifth beside them that nothing waits for. `evidence` reads the CI runs, and nothing else. `pack` runs the checks and packs, and `sbom` makes the lists; both run what the release packed, and read alone. `scan` reports the known vulnerabilities in the lists, and reads alone. `publish` alone holds what publishing takes (its OIDC token and writing the release), in the `npm-publish` environment, and runs nothing the release packed. The API site's own two jobs build it where nothing can write, then push it in a job that runs none of the build's code.
 
 1. Fetches CI's runs of the push of the release branch's head the tag's commit merged, with the run's token and before anything is installed (`pnpm release:evidence-fetch`); then, holding no credential, judges them and keeps the evidence of the run that tested the tag's tree: each test's result and the compliance table (`pnpm release:evidence-judge`). It stops the release where none will do; see [When the release finds no evidence](#when-the-release-finds-no-evidence).
 2. Runs `pnpm check`.
 3. Packs every package (`pnpm release:pack --from-registry`): every bundle but the scaffold, then the scaffold's index sealed with their integrity and zod's, then the scaffold and the entrance; a package an earlier attempt published is taken from the registry instead, of the integrity npm gave it. Writes beside them the order the release publishes them in. Refuses any tarball without the root `LICENSE` word for word. Runs `pnpm release:check` on those very tarballs, the ones it will publish: every pattern generated from them alone, type-checked and booted, and a package outside the release composed beside them, its app held to the integrity the release sealed. Then saves them to the run, with that order, and hands each artifact to the jobs after it by its id.
-4. Makes the release's lists of what it ships (`pnpm release:sbom`), CycloneDX 1.6, from those very tarballs: the operator's app (the full template with every feature that opts in) and the entrance, each installed from them with its lock; the packages bundles hold inside, as the manifests declare them; the tools that build the release; and the reference image built from the app's Dockerfile, listed by syft. Each list names the release's own packages as npm publishes them, with their tarballs' SHA-512; a tarball no list holds, or a bundled file undeclared, stops the release.
+4. Makes the release's lists of what it ships (`pnpm release:sbom`), CycloneDX 1.6, from those very tarballs: the operator's app (the full template with every feature that opts in) and the entrance, each installed from them with its lock; the packages bundles hold inside, as the manifests declare them; the tools that build the release; and the reference image built from the app's Dockerfile, listed by syft. Each list names the release's own packages as npm publishes them, with their tarballs' SHA-512; a tarball no list holds, or a bundled file undeclared, stops the release. Beside the steps after it, in a job the publish job does not wait for and whose failure fails no run, Trivy reads the reference image's list and the app's (`pnpm release:scan`); its report is the run's `release-scan` artifact and its summary: the count of each severity, the critical and high findings with a fix, and any list not scanned. It stops and delays nothing.
 5. Checks that npm can publish through trusted publishing (11.5.1 or later).
 6. Holds the tarballs it is about to publish to those the lists were made of, by name, version, integrity and file, and the order beside them to the tarballs (`pnpm release:listed`).
 7. Refuses to go on where a package of this version is on npm already as another tarball, or npm's answer cannot be read (`pnpm release:published`).
@@ -146,7 +147,7 @@ A fix for a reported hole is made and tested in the security repository (`o3co/a
 What the owner sets up once: the GitHub App that reads the security repository's runs, installed there alone; the `security-evidence` environment, its reviewer and its `v*` tag rule; and that repository's branch rules. The App's private key exists only from step 6 to step 11.
 
 1. Draft the advisory and request its CVE. Add the finding to the ledger.
-2. Bring the security repository's mirror of `main` up to date, after checking that `git remote get-url security` names it: `git fetch origin`, so the mirror gets this repository's current `main` and not a stale checkout's, then `git push security origin/main:refs/heads/mirror/main`. The refspec is fast-forward only; never force-push. The fix is made from `main` alone: `develop` is not mirrored, as it is reset at each release.
+2. Bring the security repository's mirror of `main` up to date, after checking that `git remote get-url security` names it: `git fetch origin`, so the mirror gets this repository's current `main` and not a stale checkout's, then `git push security origin/main:refs/heads/mirror/main`. The refspec is fast-forward only; never force-push. The fix is made from `main` alone: `develop` is not mirrored, as it is reset at each release cut from its tree.
 3. Make the fix on `security/<finding>` from `mirror/main`: the fix, the version's commit, the changelog (the kind of hole and the module, never how to reach it) and the migration guide. For a final version released by this route, the fixes are merged on one branch from `mirror/main`, then one commit takes `develop`'s tree for `docs/`, `CHANGELOG.md` and `SECURITY.md`, with the fixes' changes to them kept, and the version's commit comes last. Run the checks locally.
 4. Have it reviewed.
 5. Push its head to the security repository as `release/<version>`: CI there runs every job a release needs. Wait for that run to finish and pass before going on: the release takes only a successful run as its evidence, and from step 7 the fix is public. Where it fails, fix it on `security/<finding>`, have it reviewed and push again. Run `pnpm release:sbom` locally over the release check's tarballs, the one job of the release CI does not run.
@@ -162,6 +163,18 @@ Where `main` here moved after step 2, start again from step 2 before step 6. Whe
 
 A security release does not wait for [the pages a person reviews](#before-the-tag): they are reviewed and recorded after it is published, on the public run of step 10, and a `ng` opens an issue. One that is a security hole goes as [findings and fixes](audit/findings.md#nothing-public-before-the-fix-is-released) says; the run's own records are public already.
 
+## A patch from main
+
+Where `develop` holds the next minor's work, a patch of the minor released is cut from `main` and takes only the pull requests the maintainers name for it, where [Before the tag](#before-the-tag) takes `develop`'s whole tree. It is for a fix that cannot wait for the next minor, a security one above all, already public in `develop`: a reported hole not yet public goes by [A security release](#a-security-release).
+
+1. Each change lands in `develop` first, by its own pull request, reviewed as any is, and adds no upgrade notice there: its notice is written at the cut (step 4), as its number is the release's to give, and reaches `develop` with `main` (step 7).
+2. Cut `release/<version>` from `main`'s head. Merging into `develop` does not stop: the branch takes nothing of its tree.
+3. For each pull request, in the order it was merged, take its change as one commit, not its merge: `git cherry-pick -m 1 <its merge commit>`. Each commit's subject is that change in the form the contributing guide gives, its body the pull request's number. Where the change meets something `develop` holds and `main` does not, resolve it against `main`'s tree and say how in the commit's body; where it needs that change, take that pull request too, as its own commit naming its number, or leave the fix for the minor.
+4. Then the migration guide's notices, numbered after the highest `main` holds, in `main`'s form; the changelog's dated section; and the version's commit last, by itself. [Before the tag](#before-the-tag)'s steps 1 to 7 hold, the changelog's section written here rather than taken from `develop`.
+5. Push the branch, and wait for its CI, the jobs [Before the tag](#before-the-tag)'s step 8 names. Then run the umbrella repository's cross-component tests once, at the branch's head: dispatch `umbrella-e2e.yml` on it, or, where `main`'s copy of that workflow fails for a reason `develop` has since fixed, run its tests by hand as `develop`'s copy does and say so in the pull request; they must pass. Then a pull request from it to `main`, merged with a merge commit, nothing pushed to the branch since its CI ran. Tag as [Tagging](#tagging) says, within 30 days of that run.
+6. The OpenID conformance suite's pages are reviewed after the release is published, on the run the release took as its evidence, and recorded as [Before the tag](#before-the-tag)'s step 9 says, by a pull request into `develop`; a `ng` opens an issue, one that is a security hole as [findings and fixes](audit/findings.md#nothing-public-before-the-fix-is-released) says.
+7. After it, `develop` is not reset, as it holds what `main` does not. Bring `main` into `develop` by a pull request merged with a merge commit; a conflict on the changelog's heading resolves to `main`'s. Each notice the merge brings is kept in `develop`'s form. Read the whole merge, not only its conflicts: where `develop` changed a document's form, a merge with no conflict can keep both. Merging never stopped, so no open branch moves, and `develop` keeps its commits ([After the release](#after-the-release)).
+
 ## The API site
 
 The site on GitHub Pages is built from the `gh-pages` branch: one dir per minor, the root and `versions.html` (`modules/tooling/api-docs`). Only the release workflow and the API site workflow write it.
@@ -169,6 +182,8 @@ The site on GitHub Pages is built from the `gh-pages` branch: one dir per minor,
 Once, before the 0.19.0 tag: the branch still holds the 0.17 site (v0.3.0 to v0.17.0, and files a deploy left in by mistake). Remove every file but `.nojekyll` in one commit to `gh-pages`, with a placeholder `index.html` saying the 0.19 API comes with 0.19.0 and that the old system's API is in the source at tag v0.17.0. Never force-push: the old pages stay in the branch's history.
 
 ## After the release
+
+After [a patch from main](#a-patch-from-main), the reset, the rebase and what is said below of the commits only `develop` held do not apply: its step 7 brings `main` into `develop` instead.
 
 - Install the entrance from npm (`npx @o3co/create-auth-provider@<version>`), generate a pattern and boot it.
 - For a final release, check that `latest` names the version for every package, the placeholders' included.

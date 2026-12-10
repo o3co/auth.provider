@@ -7,6 +7,14 @@
 	"joins": [
 		"@mod/mfa-flows"
 	],
+	"appEntries": [
+		{
+			"script": "unclaimed-factors",
+			"shape": "name-subjects",
+			"contract": "resetCandidates",
+			"member": "unclaimed"
+		}
+	],
 	"exports": {
 		".": "./src/contract.ts",
 		"./module": "./src/module.ts",
@@ -26,6 +34,7 @@
 		"@mod/cookies": "workspace:*",
 		"@mod/csrf": "workspace:*",
 		"@mod/http": "workspace:*",
+		"@mod/http-server": "workspace:*",
 		"@mod/login-attributes": "workspace:*",
 		"@mod/login-gates": "workspace:*",
 		"@mod/mfa-binding-proof": "workspace:*",

@@ -3,7 +3,7 @@
 ## Responsibilities
 - Checks the workspace's invariants, each reported by its id, place and what went over:
   - The import and dependency rules (G1–G4, G8, G10, G14, G16, G22, G24, G25, G28–G32, G34): `guard-imports`', run beside these.
-  - G5: a package exports `.`, `./testing`, `./module` and `./audit-events` (its events, as `audit` declares them) only.
+  - G5: a package exports `.`, `./testing`, `./module` and `./audit-events` (its events, as `audit` declares them) only; a further entry is allowed only where the package's own `takenBy` keeps it for named takers (guard-imports' `takenEntries`, G31). guard gives guard-imports these entries (`Rules.standardEntries`).
   - G6: the bottom level (common, protocol) holds no name another package's contract owns, in its contract or its imports.
   - G7: the budget, measured by the internal module `budget`.
   - G9: types in public signatures are exported.
@@ -17,10 +17,12 @@
   - G27: a package whose declared `network` word reaches a server the deployment provides (`redis`, `smtp`) states what that server must be in a `## Deployment` section of its card (the `network` internal module).
   - G33: a protocol package holds a wire's contract alone: it imports `zod` and its own files alone, reaches only the globals that hold no behaviour of the host, and keeps no state nor runs code as it loads (the `protocol` internal module).
 - Measures each package's public surface: its exported values, and the members of its exported interfaces and type aliases.
+- Measures, for each entry point, the exports its package's card does not list, reported and not refused (the `offers` internal module).
 
 ## Not here
 - Lists of names, fixed places, snapshots, lists of exceptions.
 - Findings, approvals and past change records: the private ledger's. A change record is written from the two commits each time, and kept by no one here.
+- Whether a card's words name exports that exist (the other way from `offers`): review judges.
 - Whether a card's dependency item agrees with the package's dependencies, whether a verification base holds legacy-system names, and whether a card holds only the current contract beyond the phrase match: review judges.
 - The map, which review reads as the README of the deepest folder that holds every package: an owner cell made only of lowercase names and separators (`,`, `/`, `and`) lists packages; any other cell is a general phrase.
 - A dependency item, which review reads as naming modules with the lowercase names it opens with, before any note in brackets or sentence after a full stop.

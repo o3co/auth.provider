@@ -1,17 +1,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import {
-	type Ask,
-	type Asked,
-	type Card,
-	fragmentsIn,
-	fragmentsOf,
-	type Packages,
-	type Sampled,
-	sampleFile,
-} from "@mod/app-output";
-import { bundlesIn, type Outside, type Read } from "./outside/contract.ts";
-import { dependenciesOf, workspacePackages } from "./project.ts";
+import { type Card, fragmentsIn, fragmentsOf, type Packages, sampleFile } from "@mod/app-output";
+import { askedIn, entriesIn, sampledIn } from "./declared/declared.ts";
+import { bundlesIn, declaredRanges, type Outside, type Read } from "./outside/contract.ts";
+import { dependenciesOf, packageDirsIn } from "./project.ts";
 
 /** Where an entry's files lie in the app: under `node_modules`, the entry's own path. */
 const installed = (
@@ -26,28 +18,6 @@ const installed = (
 /** Whether a card has a section of what its module asks of the deployment. */
 const asksOfDeployment = (card: string) =>
 	existsSync(card) && /^## Deployment$/m.test(readFileSync(card, "utf8"));
-
-/** What a manifest declares for the guide: its lines, the owner it adapts, and the name it registers under it. */
-const askedIn = (name: string, manifest: Readonly<Record<string, unknown>> | undefined): Asked => ({
-	name,
-	...(Array.isArray(manifest?.asks) ? { asks: manifest.asks as Ask[] } : {}),
-	...(typeof manifest?.adapts === "string" ? { adapts: manifest.adapts } : {}),
-	...(typeof manifest?.registersAs === "string" ? { registersAs: manifest.registersAs } : {}),
-});
-
-/** What a manifest declares of entry samples: the maps it takes them for (`takesSamples`), or the contract its own sample is of (`sampleOf`), with the sample's text. */
-const sampledIn = (
-	name: string,
-	manifest: Readonly<Record<string, unknown>> | undefined,
-	sample: { readonly from: string; readonly text: string } | undefined,
-): Sampled => ({
-	name,
-	...(Array.isArray(manifest?.takesSamples)
-		? { takes: manifest.takesSamples as { map: string; of: string }[] }
-		: {}),
-	...(typeof manifest?.sampleOf === "string" ? { sampleOf: manifest.sampleOf } : {}),
-	...(sample ? { sample } : {}),
-});
 
 /** A repository URL as a manifest states it, a string or `{ url }`, plain https and no `.git`. */
 const repositoryOf = (stated: unknown): string | undefined => {
@@ -98,7 +68,7 @@ export function packagesFor(plan: { readonly workspace?: string }, index = bundl
 	let listed: Map<string, string> | undefined;
 	// Listed on first use: a target refused as it is written reads no workspace.
 	const dirs = () => {
-		listed ??= workspacePackages(root);
+		listed ??= packageDirsIn(root);
 		return listed;
 	};
 	return {
@@ -122,6 +92,13 @@ export function packagesFor(plan: { readonly workspace?: string }, index = bundl
 				return dir === undefined
 					? []
 					: [askedIn(name, JSON.parse(readFileSync(join(dir, "package.json"), "utf8")))];
+			}),
+		appEntries: (names) =>
+			names.flatMap((name) => {
+				const dir = dirs().get(name);
+				return dir === undefined
+					? []
+					: entriesIn(name, JSON.parse(readFileSync(join(dir, "package.json"), "utf8")));
 			}),
 		samples: (names) =>
 			names.flatMap((name) => {
@@ -197,6 +174,11 @@ export function publishedIn(index: Indexed, beside?: Beside): Packages {
 			names.flatMap((name) =>
 				outside.has(name) || !byName.has(name) ? [] : [askedIn(name, byName.get(name)?.manifest)],
 			),
+		// Nor of the app's entries.
+		appEntries: (names) =>
+			names.flatMap((name) =>
+				outside.has(name) || !byName.has(name) ? [] : entriesIn(name, byName.get(name)?.manifest),
+			),
 		// Nor of entry samples.
 		samples: (names) =>
 			names.flatMap((name) => {
@@ -219,10 +201,15 @@ export function publishedIn(index: Indexed, beside?: Beside): Packages {
 			const modules = names.flatMap((name) => outside.get(name)?.record ?? []);
 			if (modules.length === 0 || beside === undefined) return undefined;
 			const fresh = (beside.fresh ?? []).filter((name) => names.includes(name));
+			// A dependency let through goes with the packages of this plan that declare it.
+			const freshDependencies = (beside.read.freshDependencies ?? []).filter((dependency) =>
+				modules.some((record) => declaredRanges(record, dependency.name).length > 0),
+			);
 			return {
 				modules,
 				registries: beside.read.registries,
 				...(fresh.length > 0 ? { fresh } : {}),
+				...(freshDependencies.length > 0 ? { freshDependencies } : {}),
 			};
 		},
 	};

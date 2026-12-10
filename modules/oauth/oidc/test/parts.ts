@@ -5,6 +5,7 @@ import { claimsSelectionInMemory } from "@mod/claims-selection/testing";
 import { type IdTokenMaker, idTokens, type RedemptionHook, redemptionHooks } from "@mod/code-grant";
 import http from "@mod/http/module";
 import { httpConfig } from "@mod/http/testing";
+import httpServer from "@mod/http-server/module";
 import { type MetadataItem, metadata } from "@mod/issuer";
 import issuerModule from "@mod/issuer/module";
 import { issuerConfig } from "@mod/issuer/testing";
@@ -85,6 +86,7 @@ export const composed = (p: {
 	modules: [
 		...(p.more ?? []),
 		http,
+		httpServer,
 		keysModule,
 		issuerModule,
 		memoryUsersStores().module,
@@ -122,11 +124,11 @@ export const composed = (p: {
 });
 
 /**
- * The composition of `composed`, assembled, with the tests' default redemption (`r-test`) pinned, as
- * code-grant pins each redemption before an ID token is made for it.
+ * The composition of `composed`, assembled, with the tests' default redemption (`r-test`) pinned for
+ * their default subject (`a`), as code-grant pins each redemption before an ID token is made for it.
  */
 export async function booted(p: Parameters<typeof composed>[0]) {
 	const app = await assemble(composed(p));
-	for (const hook of app.get(hooks)) await hook.pin("r-test");
+	for (const hook of app.get(hooks)) await hook.pin("r-test", "a");
 	return app;
 }

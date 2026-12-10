@@ -13,6 +13,7 @@ import {
 } from "@mod/grants";
 import http from "@mod/http/module";
 import { httpConfig } from "@mod/http/testing";
+import httpServer from "@mod/http-server/module";
 import issuerModule from "@mod/issuer/module";
 import { issuerConfig } from "@mod/issuer/testing";
 import {
@@ -77,8 +78,9 @@ function ties(during: () => void = () => {}) {
 	const open = new Set<string>();
 	/** Sessions that are open but short of a requirement to be used. */
 	const short = new Set<string>();
-	/** The ties joined, in order. */
+	/** The ties joined, in order, and the subject each join was given. */
 	const joined: string[] = [];
+	const joinedFor: (string | undefined)[] = [];
 	const family: TokenTie = {
 		name: "family",
 		tieOf: async (id) => {
@@ -88,8 +90,9 @@ function ties(during: () => void = () => {}) {
 			return {
 				kind: "held",
 				ends: now + 60_000,
-				join: async (issued) => {
+				join: async (issued, subject) => {
 					joined.push("family");
+					joinedFor.push(subject);
 					if (families.get(name)?.ended) return false;
 					memberOf.set(issued.id, name);
 					return true;
@@ -107,8 +110,9 @@ function ties(during: () => void = () => {}) {
 			return {
 				kind: "held",
 				session: handle,
-				join: async () => {
+				join: async (_issued, subject) => {
 					joined.push("session");
+					joinedFor.push(subject);
 					return open.has(handle);
 				},
 			};
@@ -121,6 +125,7 @@ function ties(during: () => void = () => {}) {
 		open,
 		short,
 		joined,
+		joinedFor,
 		module: defineModule({ name: "ties", replicaSafe: false, takes: [] }, (m) => [
 			m.contribute(tokenTies).by(() => family),
 			m.provide(sessions).by(() =>
@@ -213,6 +218,7 @@ async function serve(
 	const app = await assemble({
 		modules: [
 			http,
+			httpServer,
 			watched,
 			issuerModule,
 			clientsModule,
@@ -517,6 +523,22 @@ describe("token-exchange: refusals", () => {
 		expect(scope.length).toBeGreaterThan(0);
 		expect(unasked).toMatchObject({ kind: "issued", body: { scope: scope.join(" ") } });
 	});
+
+	it("refuses, scope left out, a subject token whose scope the client's allowance takes all of, and issues one that holds none", async () => {
+		const s = await serve();
+		const outside = await s.exchange("app", subjectOf((await s.issue({ scope: ["admin"] })).token));
+		expect(said(outside)).toEqual([
+			"invalid_scope",
+			"no scope of the subject token is within the client's",
+		]);
+		const kept = await s.exchange(
+			"app",
+			subjectOf((await s.issue({ scope: ["admin", "read"] })).token),
+		);
+		expect((await s.issued(kept)).grant.scope).toEqual(["read"]);
+		const none = await s.exchange("app", subjectOf((await s.issue({ scope: [] })).token));
+		expect((await s.issued(none)).grant.scope).toEqual([]);
+	});
 });
 
 describe("token-exchange: bindings", () => {
@@ -575,6 +597,7 @@ describe("token-exchange: the subject check", () => {
 			assemble({
 				modules: [
 					http,
+					httpServer,
 					keysModule,
 					issuerModule,
 					senderBindingModule,
@@ -1008,6 +1031,8 @@ describe("token-exchange: how the issued token ends", () => {
 			s.tied.sessionOf.set(subject.id, "h");
 			await s.issued(await s.exchange("app", subjectOf(subject.token)));
 			expect(s.tied.joined).toEqual(["family", "session"]);
+			// Each join is given the subject of the token it issued.
+			expect(s.tied.joinedFor).toEqual(["alice", "alice"]);
 		}
 		const tied = ties(() => tied.families.set("f", { ended: true }));
 		const s = await serve({ tied, reversed: true });

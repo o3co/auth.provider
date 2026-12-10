@@ -11,7 +11,7 @@ import {
 	ownFileRules,
 	wiringRules,
 } from "./rules.ts";
-import { type Rules, type Scope, scopeOf } from "./scope.ts";
+import { type Rules, type Scope, scopeOf } from "./scope/scope.ts";
 import { type Surface, surfaceOf } from "./surface/surface.ts";
 import { takenByRules } from "./taken/taken.ts";
 import type { Pkg } from "./workspace.ts";
@@ -35,7 +35,14 @@ export {
 	type PropertyDeclarations,
 	propertyDeclarations,
 } from "./owned-property/owned-property.ts";
-export { budgetsAsTest, type Kinds, type Rules, type Scope, scopeOf } from "./scope.ts";
+export {
+	budgetsAsTest,
+	type Kinds,
+	type Rules,
+	type Scope,
+	scopeOf,
+	type TakenEntries,
+} from "./scope/scope.ts";
 export { type ImportUse, importedNames, importsOf, packageOf, parse } from "./source.ts";
 export type { Surface } from "./surface/surface.ts";
 export { type Pkg, readWorkspace } from "./workspace.ts";
@@ -47,11 +54,11 @@ export interface Violation {
 	readonly detail: string;
 }
 
-/** Each package's public surface, by name, read from its `.` entry. */
-export function surfacesOf(packages: readonly Pkg[]): Map<string, Surface> {
+/** Each package's public surface at an entry point (`.` unless named), by name, for the packages exporting it. */
+export function surfacesOf(packages: readonly Pkg[], at = "."): Map<string, Surface> {
 	const surfaces = new Map<string, Surface>();
 	for (const p of packages) {
-		const entry = p.manifest.exports?.["."];
+		const entry = p.manifest.exports?.[at];
 		if (entry) surfaces.set(p.name, surfaceOf(join(p.dir, entry), p.dir));
 	}
 	return surfaces;
@@ -68,7 +75,7 @@ export function importRules(s: Scope, surfaces: ReadonlyMap<string, Surface>): v
 		}
 		helperRules(s, p, surfaces);
 	}
-	wiringRules(s);
+	wiringRules(s, surfaces);
 	axisRules(s);
 	bridgeRules(s, surfaces);
 	declaredRecordRules(s);

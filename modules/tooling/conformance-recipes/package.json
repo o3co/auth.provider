@@ -14,8 +14,7 @@
 	},
 	"dependencies": {
 		"@mod/conformance": "workspace:*",
-		"@mod/create-app": "workspace:*",
-		"vitest": "5.0.5"
+		"@mod/create-app": "workspace:*"
 	},
 	"devDependencies": {
 		"@mod/conformance-code": "workspace:*",
@@ -24,8 +23,10 @@
 		"@mod/conformance-oauth": "workspace:*",
 		"@mod/conformance-second-factor": "workspace:*",
 		"@mod/ledger-fakes": "workspace:*",
+		"@mod/local-registry": "workspace:*",
 		"@mod/spec-checklist": "workspace:*",
 		"@mod/trial": "workspace:*",
-		"@mod/users-http": "workspace:*"
+		"@mod/users-http": "workspace:*",
+		"vitest": "5.0.5"
 	}
 }
