@@ -397,7 +397,7 @@ it("builds on one minor of Node 24, so a build takes its patches and never a new
 	const target = await mkdtemp(join(tmpdir(), "app-output-"));
 	await writeDeployment(target, ["@mod/http"], fakePackages(), listedReadme("`@mod/http`"));
 	const docker = await read(target, "Dockerfile");
-	expect(docker).toMatch(/^FROM node:24\.23-alpine AS base$/m);
+	expect(docker).toMatch(/^FROM node:24\.24-alpine AS base$/m);
 	expect(docker).not.toContain("@sha256:");
 });
 

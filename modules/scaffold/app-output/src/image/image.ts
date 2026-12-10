@@ -7,7 +7,7 @@ import type { Beside } from "../outside/contract.ts";
  * One minor of Node 24: each build takes its patches and never a new minor. A minor gets no fixes once a
  * newer one is out, so the operator moves to the latest 24.x minor at each Node security release.
  */
-const nodeImage = "node:24.23-alpine";
+const nodeImage = "node:24.24-alpine";
 /** The corepack that gives the image the manifest's pnpm; pinned, so a build never takes the latest. */
 const corepack = "0.36.0";
 /** The image's build context leaves out git, every env file, the local layer, keys and the host's install. */
