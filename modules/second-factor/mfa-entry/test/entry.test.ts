@@ -220,3 +220,26 @@ it("refuses to boot under required mode unless a composed kind both counts and a
 	await expect(serve(new Set(), { required: true })).resolves.toBeDefined();
 	await expect(serve(new Set(), { kinds: [kind(true, false)] })).resolves.toBeDefined();
 });
+
+it("offers a session's entry to bind a factor by the credentials rule: a recent second factor, or a recent sign-in while none counts", async () => {
+	const holding = new Set<string>();
+	const { app, asked } = await serve(holding, { unreadable: new Set(["ivy"]) });
+	stopped = Date.now();
+	const now = runtime.clock.now();
+	const context = (subject: string, amr: string[], extra = {}) =>
+		({ subject, amr, authenticatedAt: now, provenSince: now, ...extra }) as never;
+	const mayBind = app.get(secondFactors).mayBind;
+	const admit = { kind: "admit" };
+	const stepUp = { kind: "short", answer: { error: "step_up_required" } };
+	expect(await mayBind(context("hal", ["pwd"]))).toEqual(admit);
+	expect(await mayBind(context("hal", ["pwd"], { authenticatedAtUnknown: true }))).toEqual(stepUp);
+	expect(await mayBind(context("hal", ["pwd"], { authenticatedAt: now - recentMs - 1 }))).toEqual(
+		stepUp,
+	);
+	holding.add("hal");
+	expect(await mayBind(context("hal", ["pwd"]))).toEqual(stepUp);
+	expect(await mayBind(context("hal", ["pwd", secondFactorAmr]))).toEqual(admit);
+	// mfa first, every time.
+	expect(asked).toEqual(Array(5).fill("hal credentials"));
+	await expect(mayBind(context("ivy", ["pwd", secondFactorAmr]))).rejects.toSatisfy(isUnavailable);
+});

@@ -9,6 +9,7 @@
 
 ## Offers
 - `secondFactors.provenRecently(context)`: whether the session proved a second factor within `session`'s recent window; a recent sign-in never stands for one.
+- `secondFactors.mayBind(context)`: whether a session may bind its subject a factor, by the rule `credentials` judges by; the answer passes on unread.
 - Contribution to `session-requirements`' entry requirements, named `mfa` as answers and records outside name it, judging `use` and `credentials`. Contribution to `mfa`'s `enforcers`, without which `mfa` refuses to boot.
 
 ## Invariants
