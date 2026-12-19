@@ -2583,6 +2583,9 @@ importers:
       '@mod/mfa-entry':
         specifier: workspace:*
         version: link:../../second-factor/mfa-entry
+      '@mod/mfa-extensions':
+        specifier: workspace:*
+        version: link:../../second-factor/mfa-extensions
       '@mod/mfa-store':
         specifier: workspace:*
         version: link:../../templates/mfa-store

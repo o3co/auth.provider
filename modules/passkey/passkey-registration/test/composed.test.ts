@@ -11,6 +11,7 @@ import { proofSteps } from "@mod/mfa";
 import mfaModule from "@mod/mfa/module";
 import { mfaConfig } from "@mod/mfa/testing";
 import mfaEntry from "@mod/mfa-entry/module";
+import { firstBindingGates } from "@mod/mfa-extensions";
 import mfaStore from "@mod/mfa-store/module";
 import passkeys from "@mod/passkeys/module";
 import { passkeysConfig } from "@mod/passkeys/testing";
@@ -46,13 +47,19 @@ const step = defineModule({ name: "step", replicaSafe: true, takes: [] }, (m) =>
 	m.contribute(proofSteps).by(() => ({ name: "step" })),
 ]);
 
-/** The routes over webauthn on a simulated store, with mfa judging entry when asked. */
+/** A first-binding gate that may ask a proof of anyone, as a binding proof composed says. */
+const asking = defineModule({ name: "asking", replicaSafe: true, takes: [] }, (m) => [
+	m.contribute(firstBindingGates).by(() => ({ admits: async () => true, mayAsk: () => true })),
+]);
+
+/** The routes over webauthn on a simulated store, with mfa judging entry when asked, and a gate that may ask a proof. */
 function composition(
 	settings: Parameters<typeof passkeysConfig>[0] = {},
-	{ withMfa = false } = {},
+	{ withMfa = false, withGate = false } = {},
 	store = simulatedStore(),
 ) {
-	const mfa = withMfa ? [sealModule, loginGates, mfaStore, mfaModule, mfaEntry, step] : [];
+	const gate = withGate ? [asking] : [];
+	const mfa = withMfa ? [sealModule, loginGates, mfaStore, mfaModule, mfaEntry, step, ...gate] : [];
 	return {
 		modules: [
 			http,
@@ -84,10 +91,10 @@ function composition(
 /** The routes of `composition`, served; `browser` signs in a subject. */
 async function serve(
 	settings: Parameters<typeof passkeysConfig>[0] = {},
-	{ withMfa = false } = {},
+	{ withMfa = false, withGate = false } = {},
 ) {
 	const store = simulatedStore();
-	const app = await assemble(composition(settings, { withMfa }, store));
+	const app = await assemble(composition(settings, { withMfa, withGate }, store));
 	await app.start();
 	stop = () => app.stop(1000);
 	const base = `http://127.0.0.1:${app.get(listening).port()}`;
@@ -212,6 +219,19 @@ it("refuses a session whose sign-in time is unknown where mfa judges entry, befo
 	expect(await unknown("options")).toEqual({ status: 403, body: { error: "step_up_required" } });
 	const known = await browser("sam");
 	expect((await known("options")).status).toBe(200);
+});
+
+it("answers a session holding no factor 403 mfa_enrollment_required at every route where a first binding may be asked of a proof", async () => {
+	const { browser } = await serve({}, { withMfa: true, withGate: true });
+	const post = await browser("ned");
+	const enrol = { status: 403, body: { error: "mfa_enrollment_required" } };
+	expect(await post("options")).toEqual(enrol);
+	expect(await post("verify", { response: {} })).toEqual(enrol);
+	expect(await post("/oauth/webauthn/registrations", undefined, "GET")).toEqual(enrol);
+	expect(await post("/oauth/webauthn/registrations/rename", { id: "x", nickname: "y" })).toEqual(
+		enrol,
+	);
+	expect(await post("/oauth/webauthn/registrations/remove", { id: "x" })).toEqual(enrol);
 });
 
 it("leaves the credentials entry to mfa's requirement where mfa is composed, not to session's floor", async () => {
