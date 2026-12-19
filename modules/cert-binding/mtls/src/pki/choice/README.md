@@ -11,8 +11,11 @@
 
 ## Invariants
 - An issuer is a certificate node reads as the certificate's issuer (`checkIssued`: names as OpenSSL compares them, key identifiers too) whose key verifies its signature; nothing else is an edge, a self-issued certificate included.
+- A sent certificate is an issuer only where its key is RSA or RSA-PSS with a public exponent of 64 bits at most, or EC on P-256, P-384 or P-521; any other, and a key node cannot read, is no issuer, and no signature is checked under it. Fixed, as bounds on work with no case for changing them: 64 bits is what OpenSSL already holds RSA keys over 3072 bits to, and the curves are the engine's. An anchor is the operator's and held to no shape. Each key is read once a choice.
+- A path through a key out of shape is never chosen: where one was the shallowest, a deeper path through others may be, and the path chosen meets every rule of `pki`'s.
 - Breadth first from the leaf; a certificate (by DER) is entered once, so a cycle ends.
-- Bounds: at most 10 certificates sent, or `maxIntermediates` and one more where that is more, 4 issuers to a certificate, and `maxIntermediates` deep; past any, no chain (`path`).
+- Bounds: at most 10 certificates sent, or `maxIntermediates` and one more where that is more, 4 issuers to a certificate, and `maxIntermediates` deep; past any, no chain (`path`). So a choice checks a bounded number of signatures, each under a key of bounded shape.
+- No modulus is capped: a large key makes a large certificate, and few fit in Node's default 16 KiB for all of a request's headers (`http-server` sets no other), so the largest cost no more than the costliest curve; a deployment that raises that limit raises this. The cost test logs the worst it measures.
 - Among the shallowest chains: those sent first, in the order sent, then the anchors, in DER order.
 
 ## Depends on
