@@ -20,10 +20,11 @@ it.each([
 	]);
 });
 
-it("remembers and notifies for a day, sweeps every minute, waits five minutes for a person to confirm and takes 60 requests a minute per source, where nothing is set", () => {
+it("remembers and notifies for a day, keeps a thousand of one client's notices to wait, sweeps every minute, waits five minutes for a person to confirm and takes 60 requests a minute per source, where nothing is set", () => {
 	expect(section.parse({})).toEqual({
 		"remember-for": 86_400,
 		"notify-within": 86_400,
+		"notices-per-client": 1000,
 		"sweep-interval": 60,
 		"confirm-within": 300,
 		requests: 60,
@@ -58,4 +59,12 @@ it("takes an https error page, http only on a loopback host, and refuses a loopb
 	const loopback = section.parse({ "error-page": "http://127.0.0.1:8080/logout-error" });
 	expect(rpLogout.refusedInProduction?.(loopback)?.map((r) => r.key)).toEqual(["error-page"]);
 	expect(rpLogout.refusedInProduction?.(section.parse({}))).toEqual([]);
+});
+
+it("takes from 1 to 100000 of one client's notices to wait, in whole numbers", () => {
+	for (const ok of [1, 100_000])
+		expect(section.parse({ "notices-per-client": ok })["notices-per-client"]).toBe(ok);
+	for (const bad of [0, 100_001, 1.5, "10"]) {
+		expect(section.safeParse({ "notices-per-client": bad }).success).toBe(false);
+	}
 });

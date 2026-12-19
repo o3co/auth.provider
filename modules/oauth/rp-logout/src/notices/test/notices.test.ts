@@ -1,9 +1,11 @@
 import type { Client } from "@mod/clients";
+import { Unavailable } from "@mod/kernel";
 import { recordingLog } from "@mod/kernel/testing";
 import { OutboundUnavailable } from "@mod/outbound";
+import type { RateLimit } from "@mod/rate-limit";
 import { expect, it } from "vitest";
 import type { PendingNotices } from "../../store.ts";
-import { noticesOver } from "../notices.ts";
+import { type NoticeParts, noticesOver } from "../notices.ts";
 
 const retryMs = 60_000;
 const notifyMs = 86_400_000;
@@ -19,7 +21,10 @@ const noAnswer = async (): Promise<number> => {
  * goes through what it holds as it is then, so a sweep comes upon a notice kept again while it runs,
  * as one that reads another shard later does.
  */
-function noticesFor(answers: (() => Promise<number>)[] = []) {
+function noticesFor(
+	answers: (() => Promise<number>)[] = [],
+	more: Partial<Pick<NoticeParts, "shares" | "share">> = {},
+) {
 	let now = 1_800_000_000_000;
 	const made = now;
 	const notice = JSON.stringify({
@@ -45,6 +50,7 @@ function noticesFor(answers: (() => Promise<number>)[] = []) {
 		},
 	};
 	const sent: string[] = [];
+	const logged = recordingLog();
 	const client: Client = {
 		id: "app",
 		kind: "confidential",
@@ -68,13 +74,18 @@ function noticesFor(answers: (() => Promise<number>)[] = []) {
 		sessionClients: { members: async () => [] },
 		clock: { now: () => now },
 		random: { bytes: (length) => new Uint8Array(length) },
-		log: recordingLog().log,
+		log: logged.log,
 		notifyMs,
 		retryMs,
+		shares: sharesOf().shares,
+		share: 1000,
+		...more,
 	});
 	return {
 		notices,
 		notice,
+		pending,
+		logged: () => logged.lines(),
 		made,
 		answers,
 		sent,
@@ -85,6 +96,26 @@ function noticesFor(answers: (() => Promise<number>)[] = []) {
 		},
 	};
 }
+
+/** A count per client in a window as `rate-limit` keeps it, with the hits it was asked. */
+function sharesOf() {
+	const counts = new Map<string, number>();
+	const asked: { name: string; key: string; limit: number; ms: number }[] = [];
+	const shares: Pick<RateLimit, "hit"> = {
+		hit: async (name, key, window) => {
+			asked.push({ name, key, ...window });
+			const n = counts.get(key) ?? 0;
+			if (n >= window.limit) return { kind: "limited", retryAfterMs: window.ms };
+			counts.set(key, n + 1);
+			return { kind: "allowed" };
+		},
+	};
+	return { shares, asked };
+}
+
+/** A notice for `client` made now, another than the one `noticesFor` keeps. */
+const another = (made: number, jti: string, client = "app") =>
+	JSON.stringify({ client, session: `s-${jti}`, subject: "alice", until: made + notifyMs, jti });
 
 it("waits a sweep's interval after a failed try before sending a notice again, whether the client answers it is unavailable or no answer comes [oidc-bcl-2.5-a]", async () => {
 	for (const failing of [unavailable, noAnswer]) {
@@ -145,4 +176,67 @@ it("tries at once a notice kept before notices waited, and one a late sweep find
 	expect(t.kept().map((k) => k.after)).toEqual([t.made + 2 * retryMs]);
 	await t.notices.sweep();
 	expect([t.sent.length, t.kept()]).toEqual([3, []]);
+});
+
+it("keeps a notice its client fails to wait only within the client's share, and gives up one past it, logged with the client", async () => {
+	const counted = sharesOf();
+	const t = noticesFor([unavailable, unavailable, unavailable], {
+		shares: counted.shares,
+		share: 2,
+	});
+	const [second, third] = [another(t.made, "j-2"), another(t.made, "j-3")];
+	await t.pending.add(second);
+	await t.pending.add(third);
+	await t.notices.deliver([t.notice, second, third]);
+	expect(t.sent).toHaveLength(3);
+	expect(t.kept().map((k) => [k.jti, k.after])).toEqual([
+		["j-1", t.made + retryMs],
+		["j-2", t.made + retryMs],
+	]);
+	expect(t.logged().filter((l) => l.event === "rp-logout.notice_over_share")).toEqual([
+		{ level: "warn", event: "rp-logout.notice_over_share", fields: { client: "app" } },
+	]);
+	// Counted by client in a window of notify-within.
+	expect(counted.asked.map((a) => [a.name, a.key, a.limit, a.ms])).toEqual(
+		Array(3).fill(["rp-logout.waiting", "app", 2, notifyMs]),
+	);
+});
+
+it("counts a notice once, at its first failure, and nothing a client takes at once", async () => {
+	const counted = sharesOf();
+	const t = noticesFor([async () => 200, unavailable, unavailable, unavailable], {
+		shares: counted.shares,
+		share: 1,
+	});
+	const taken = another(t.made, "j-0");
+	await t.pending.add(taken);
+	await t.notices.deliver([taken, t.notice]);
+	expect(counted.asked).toHaveLength(1);
+	for (const _ of [1, 2]) {
+		t.advance(retryMs);
+		await t.notices.sweep();
+	}
+	expect([t.sent.length, counted.asked.length]).toEqual([4, 1]);
+	expect(t.kept().map((k) => k.jti)).toEqual(["j-1"]);
+});
+
+it("another client's share is its own", async () => {
+	const t = noticesFor([unavailable, unavailable], { share: 1 });
+	const other = another(t.made, "j-2", "other");
+	await t.pending.add(other);
+	await t.notices.deliver([t.notice, other]);
+	expect(t.kept().map((k) => k.client)).toEqual(["app", "other"]);
+});
+
+it("leaves a failed notice as it was where its share cannot be counted, tried again at the next sweep", async () => {
+	const down: Pick<RateLimit, "hit"> = {
+		hit: async () => {
+			throw new Unavailable("rate-limit");
+		},
+	};
+	const t = noticesFor([unavailable, async () => 200], { shares: down });
+	await t.notices.deliver([t.notice]);
+	expect(t.kept()).toEqual([JSON.parse(t.notice)]);
+	await t.notices.sweep();
+	expect([t.sent.length, t.kept()]).toEqual([2, []]);
 });

@@ -1,8 +1,16 @@
 import { type Client, clients } from "@mod/clients";
 import { issuer } from "@mod/issuer";
-import { type BuildContext, type Clock, type Log, type Random, Unavailable } from "@mod/kernel";
+import {
+	type BuildContext,
+	type Clock,
+	isUnavailable,
+	type Log,
+	type Random,
+	Unavailable,
+} from "@mod/kernel";
 import { type Keys, keys } from "@mod/keys";
 import { DestinationRefused, type Outbound, outbound } from "@mod/outbound";
+import { type RateLimit, rateLimit } from "@mod/rate-limit";
 import type { Session } from "@mod/session";
 import { z } from "zod";
 import { registration } from "../registration/registration.ts";
@@ -43,6 +51,10 @@ export interface NoticeParts {
 	readonly notifyMs: number;
 	/** How long a notice whose try failed waits before it is tried again. */
 	readonly retryMs: number;
+	/** Where each client's notices kept to wait are counted, in a window of `notifyMs`. */
+	readonly shares: Pick<RateLimit, "hit">;
+	/** How many of one client's notices may be kept to wait in that window. */
+	readonly share: number;
 }
 
 /** OpenID Connect Back-Channel Logout 1.0 §2.4: the event a logout token carries. */
@@ -145,11 +157,23 @@ export function noticesOver(p: NoticeParts) {
 		try {
 			await attempt(fields, done);
 		} catch (error) {
+			if (fields.after === undefined && (await overShare(fields.client, error))) {
+				p.log.warn("rp-logout.notice_over_share", { client: fields.client });
+				return done();
+			}
 			// Where the store cannot keep the wait either, the notice stays as it was, tried at the next sweep.
 			const next = await later(notice, fields).catch(() => undefined);
 			if (next !== undefined) kept?.add(next);
 			throw error;
 		}
+	};
+	/** Whether a notice failing for the first time is past its client's share; uncounted, the try's failure. */
+	const overShare = async (client: string, failure: unknown): Promise<boolean> => {
+		const window = { limit: p.share, ms: p.notifyMs };
+		const counted = await p.shares.hit("rp-logout.waiting", client, window).catch((why) => {
+			throw isUnavailable(why) ? failure : why;
+		});
+		return counted.kind === "limited";
 	};
 	return {
 		/** Keeps a notice for each client the session holds; answers the notices once all are kept. */
@@ -187,6 +211,7 @@ export const noticesTakes = [
 	issuer,
 	pendingNotices,
 	sessionClients,
+	rateLimit,
 ] as const;
 
 /** The notices, from the composition's contracts. */
@@ -204,5 +229,7 @@ export async function noticesFrom(c: BuildContext<Settings>): Promise<Notices> {
 		notifyMs: c.section["notify-within"] * 1000,
 		// At least a sweep apart, so the sweep after a failure never tries it again at once.
 		retryMs: c.section["sweep-interval"] * 1000,
+		shares: await c.get(rateLimit),
+		share: c.section["notices-per-client"],
 	});
 }
