@@ -12,7 +12,8 @@ Internal module of `mfa-flows`: what every route reads of a request, and answers
 - `Handler`: what an internal module gives the package for one route.
 - `unknownTransaction` (`400`), `loginRequired` (`401 login_required`), `unavailable` (`503 temporarily_unavailable`).
 - `field` (request, name), `proofOf` (request), `postedTransaction` (request: none where none is named, `false` where body and header differ).
-- `revokedSince` (`subject-revocation`'s check, a transaction); `managing` (`session`, request) → the session entered to change credentials, or the answer refusing it.
+- `revokedSince` (`subject-revocation`'s check, a transaction).
+- `managingBy` (`mfa-entry`'s judgement of binding) → `managing` (`session`, request): a session's own enrolment's entry, the session or the answer refusing it.
 
 ## Invariants
 - A POST's values are read by name from its form or JSON body, a JSON member that is not a string being absent; the query is never read, so nothing secret goes in a URL.
@@ -20,6 +21,8 @@ Internal module of `mfa-flows`: what every route reads of a request, and answers
 - The transaction is named by the body's `transaction_id` or the `MFA-Transaction` header, never a URL; a body and header that differ name none.
 - One answer, `unknownTransaction`, for every transaction that cannot be used, so it tells nothing of why.
 - A transaction's subject is revoked since it started where `subject-revocation` answers so for its start.
+- A session's own enrolment enters at `none`, then by `mfa-entry`'s judgement, the rule `credentials` judges by; a short one is `403` with its answer. Levels are not cumulative, so it asks what `credentials` asks while `mfa-entry` alone judges that level, as now. A proof given in the session (0.20) ends this door.
+- Every other credential change, a lock release among them, enters at `credentials`.
 
 ## Depends on
-- `http` (the request and response types, `jsonAnswer`); `session` (entry); `subject-revocation` (the check's type); the package's `transactions` (the transaction type)
+- `http` (the request and response types, `jsonAnswer`); `session` (entry); `mfa-entry` (the judgement's type); `subject-revocation` (the check's type); the package's `transactions` (the transaction type)
