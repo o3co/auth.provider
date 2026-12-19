@@ -173,10 +173,11 @@ async function logout(
 	const client = await flow.clients.find(caller.client).catch(() => undefined);
 	const listed = client?.section(clientSection)["post-logout-redirect-uris"] ?? [];
 	const back = asked !== undefined && listed.includes(asked) ? asked : undefined;
+	// The hint is the upstream's ID token, which the answer's location shows the caller: a receiver's alone.
 	const location = endSessionAt(
 		flow.upstreams,
 		idp,
-		disconnected.idToken,
+		receives(client) ? disconnected.idToken : undefined,
 		{
 			...(back ? { postLogoutRedirectUri: back } : {}),
 			...(state === undefined ? {} : { state }),
