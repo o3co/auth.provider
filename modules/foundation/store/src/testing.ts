@@ -945,6 +945,22 @@ export function storeContract(name: string, harness: StoreHarness): void {
 				expect(now > resetAt, "the store clock did not pass resetAt").toBe(true);
 				expect(await s.count(k, window)).toMatchObject({ kind: "counted", count: 1 });
 			});
+
+			it("keeps a window of seven days, the longest a caller takes, to its end on the store clock", async () => {
+				const s = await harness.open();
+				const k = fresh()("hits");
+				const window = { ms: 604_800_000, limit: 2 };
+				const before = await s.now();
+				const first = await s.count(k, window);
+				expect(first).toMatchObject({ kind: "counted", count: 1 });
+				const resetAt = "resetAt" in first ? first.resetAt : Number.NaN;
+				expect(resetAt).toBeGreaterThanOrEqual(before + window.ms);
+				const second = await s.count(k, window);
+				expect(second).toMatchObject({ kind: "counted", count: 2 });
+				// The window the second hit counts in ends where the first's did, a minute at most apart.
+				expect(Math.abs(("resetAt" in second ? second.resetAt : 0) - resetAt)).toBeLessThan(60_000);
+				expect((await s.count(k, window)).kind).toBe("limited");
+			});
 		});
 
 		describe("scanning a space", () => {
