@@ -14,6 +14,8 @@ Internal module of `api`: a grant lodged, and a grant renewed.
 ## Invariants
 - An intent's return URI is one the client lists; its scopes lie within the connection's, `openid` among them, and `offline_access` where the connection asks it.
 - Lodgings and renewals are counted together per client, whatever subject they name; past the pair's cap, the intents that end first are pushed out, and end.
+- A grant lodged is kept its connection time (`connect-lifetime`) and as long again: for a callback still waiting on the upstream (one `outbound` deadline, 1m at most, fits in the shortest) and a status asked after the browser's return. A connection keeps it longer, as `intents` writes it.
+- So what one client keeps never connected is at most `lodges` × (2 × `connect-lifetime` ÷ `lodge-window`) grants, each at most one request body (`http`'s 64 KiB): 1,200 grants, about 75 MiB, at the defaults. Raising `lodges` raises it.
 
 ## Depends on
 - `clients`, `http`; `grant`, `body.ts`, the api's common parts.
