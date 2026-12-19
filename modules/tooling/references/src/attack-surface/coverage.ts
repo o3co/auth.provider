@@ -144,7 +144,8 @@ export const coverage: Coverage = {
 		{ key: "tokens.revocation", weakens: "`unsupported`: nothing issued can be revoked" },
 		{
 			key: "mfa-binding-proof.mode",
-			weakens: "`never`: a first counting factor binds with no binding proof asked",
+			weakens:
+				"`never`: a first counting factor, passkey or IdP link is added with no binding proof asked",
 		},
 		{
 			key: "webauthn.top-origins",
