@@ -1,0 +1,16 @@
+# transport
+
+Internal module of `outbound`: carrying one request, admitted by the policy, to its destination and its answer back: direct, or through the proxy's tunnel.
+
+## Responsibilities
+- Resolves the destination's name once, connects only to an address the policy checked (or tunnels through the proxy), sends the request, and reads the answer under one deadline.
+
+## Not here
+- Whether a URL and its addresses are admitted, and the limits: `outbound-policy`. Counting requests and lookups, reading the section, and warnings at start: the package's. TLS options: `tls`. A credential's header: `credential`. What a caller sees of a request: the package's card.
+
+## Offers
+- `send` (the request, the policy's admission and limits, a resolver, a route if a proxy is set) → the answer, or a refusal or a failure the package throws as unavailable.
+- `Resolver`, `Lookup`, `systemLookup` (the system's lookup in this process), `Route` (the proxy, how its name resolves, its authorization, the hosts left direct), and `decided` (the headers outbound alone sets).
+
+## Depends on
+- `outbound-policy` (admission, refusals, limits), `tls`, the package's contract (unavailable and its failure); node's `dns`, `http`, `https`, `net` and `tls`
