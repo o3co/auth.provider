@@ -946,7 +946,8 @@ export function storeContract(name: string, harness: StoreHarness): void {
 				expect(await s.count(k, window)).toMatchObject({ kind: "counted", count: 1 });
 			});
 
-			it("keeps a window of seven days, the longest a caller takes, to its end on the store clock", async () => {
+			it("takes a window of seven days, the longest a caller takes, ending it seven days on by the store clock", async () => {
+				// Ends it there, not sooner: whether the count lasts until then takes a clock this contract cannot move.
 				const s = await harness.open();
 				const k = fresh()("hits");
 				const window = { ms: 604_800_000, limit: 2 };
