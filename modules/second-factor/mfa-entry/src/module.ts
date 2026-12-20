@@ -23,21 +23,25 @@ const provenWithin = (context: AuthContext, open: () => Sessions) => {
 	return at !== undefined && open().recent(at);
 };
 
+/** How the binding rule admits: by a second factor proved recently, by a recent sign-in while none is held, or not. */
+type Binding = "proven" | "signed-in" | "short";
+
 /**
- * The rule a session binds a factor by, and changes credentials by: a second factor proved recently, or a
- * recent sign-in while no counting factor is held. Asked first, every time: a subject the witness marks
- * while holding none stops here.
+ * The rule a session binds a factor by, and changes credentials by, read once: a second factor proved
+ * recently, or a recent sign-in while no counting factor is held. Asked first, every time: a subject the
+ * witness marks while holding none stops here.
  */
 const bindingRule =
 	(decided: FactorReading, open: () => Sessions) =>
-	async (context: AuthContext): Promise<Admission> => {
+	async (context: AuthContext): Promise<Binding> => {
 		const holds = await decided.countingHeld(context.subject, "credentials");
-		if (provenWithin(context, open)) return admit;
+		if (provenWithin(context, open)) return "proven";
 		// With no counting factor yet, a recent sign-in is the strongest proof there is.
 		const signedIn = signedInAt(context);
-		if (signedIn === undefined || !open().recent(signedIn)) return short("step_up_required");
-		return holds ? short("step_up_required") : admit;
+		if (signedIn === undefined || !open().recent(signedIn)) return "short";
+		return holds ? "short" : "signed-in";
 	};
+const stepUp = short("step_up_required");
 
 export default defineModule(
 	{
@@ -49,9 +53,13 @@ export default defineModule(
 		m.contribute(enforcers).by(() => ({ name: "mfa-entry" })),
 		m.provide(secondFactors).by(async (c) => {
 			const open = c.late(sessions);
+			const rule = bindingRule(await c.get(factorReading), open);
 			return {
 				provenRecently: (context) => provenWithin(context, open),
-				mayBind: bindingRule(await c.get(factorReading), open),
+				mayBind: async (context) => {
+					const judged = await rule(context);
+					return judged === "short" ? stepUp : admit;
+				},
 			};
 		}),
 		m.contribute(entryRequirements).by(async (c) => {
@@ -61,17 +69,17 @@ export default defineModule(
 			if (required && !kinds.some((k) => k.counts && k.addsSecondFactor)) {
 				return c.refuse("mfa.mode", "required needs a kind that counts to add mfa");
 			}
-			const open = c.late(sessions);
-			const binding = bindingRule(decided, open);
+			const rule = bindingRule(decided, c.late(sessions));
 			const gates = await c.collect(firstBindingGates);
 			/**
 			 * The binding rule, except a recent sign-in alone, with no counting factor held, falls short where a
 			 * gate may ask a proof: a first binding then goes through the session's own enrolment, behind it.
 			 */
 			const credentials = async (context: AuthContext): Promise<Admission> => {
-				const judged = await binding(context);
-				if (judged.kind === "short" || provenWithin(context, open)) return judged;
-				return gates.some((g) => g.mayAsk?.()) ? short("mfa_enrollment_required") : judged;
+				const judged = await rule(context);
+				if (judged === "short") return stepUp;
+				if (judged === "proven" || !gates.some((g) => g.mayAsk?.())) return admit;
+				return short("mfa_enrollment_required");
 			};
 			return {
 				// mfa's name: answers and records outside name the requirement by it.
