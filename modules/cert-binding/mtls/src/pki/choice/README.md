@@ -15,7 +15,7 @@
 - A path through a key out of shape is never chosen: where one was the shallowest, a deeper path through others may be, and the path chosen meets every rule of `pki`'s.
 - Breadth first from the leaf; a certificate (by DER) is entered once, so a cycle ends.
 - Bounds: at most 10 certificates sent, or `maxIntermediates` and one more where that is more, 4 issuers to a certificate, and `maxIntermediates` deep; past any, no chain (`path`). So a choice checks a bounded number of signatures, each under a key of bounded shape.
-- No modulus is capped: a large key makes a large certificate, and few fit in Node's default 16 KiB for all of a request's headers (`http-server` sets no other), so the largest cost no more than the costliest curve; a deployment that raises that limit raises this. The cost test logs the worst it measures.
+- No modulus is capped: a large key makes a large certificate, and the chain sent is at most 16 KiB (`client-certificate`'s bound on a header), so few large ones fit. The costliest is the most certificates a request may send under P-521, each checked against each: at the defaults 10 sent, 110 checks; with 14 intermediates allowed, 15 and 240. The cost test measures those and the largest RSA keys, and logs each.
 - Among the shallowest chains: those sent first, in the order sent, then the anchors, in DER order.
 
 ## Depends on

@@ -1,6 +1,6 @@
 import { type KeyObject, X509Certificate } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { type Issued, issue } from "../../test/authority.ts";
+import { type Issued, issue, type Keys } from "../../test/authority.ts";
 import { chosen } from "../choice.ts";
 import { leafUnderN, longExponentChain, ordinaryRoot, outOfShape } from "./fixtures/keys.ts";
 import { largeKeys } from "./fixtures/large-keys.ts";
@@ -149,6 +149,45 @@ describe("choosing a path", () => {
 });
 
 describe("a choice's cost under the largest keys that fit the request's headers", () => {
+	it.each([
+		[10, 4],
+		[15, 14],
+	])(
+		"checks each certificate sent against each other once under the costliest curve, P-521: %i sent where %i intermediates are allowed",
+		async (count, allowed) => {
+			const p521 = async () =>
+				(await globalThis.crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-521" }, true, [
+					"sign",
+					"verify",
+				])) as Keys;
+			const keys = [await p521(), await p521(), await p521(), await p521()];
+			const by = (k: Keys) => ({ cn: "N", keys: k }) as Issued;
+			// Named alike, so each sent is a candidate issuer of every certificate; 4 to a key, so none has more than 4 issuers.
+			const sent: Uint8Array[] = [];
+			for (let i = 0; sent.length < count; i++) {
+				const own = keys[Math.floor(i / 4) % 4] as Keys;
+				const next = keys[(Math.floor(i / 4) + 1) % 4] as Keys;
+				sent.push((await issue({ cn: "N", keys: own, by: by(next), ca: true })).der);
+			}
+			const leaf = (await issue({ cn: "leaf", by: by(keys[0] as Keys) })).der;
+			const size = [leaf, ...sent].reduce(
+				(n, der) => n + Buffer.from(der).toString("base64").length,
+				0,
+			);
+			expect(size).toBeLessThanOrEqual(16 * 1024);
+			const started = performance.now();
+			const checked = checksUnder(() =>
+				expect(chosen(leaf, sent, [ordinaryRoot], allowed).kind).toBe("path"),
+			);
+			const ms = performance.now() - started;
+			expect(checked).toHaveLength((count + 1) * count);
+			expect(ms).toBeLessThan(1000);
+			console.log(
+				JSON.stringify({ choice: `p521-${count}`, checks: checked.length, ms: Math.round(ms) }),
+			);
+		},
+	);
+
 	it.each(Object.entries(largeKeys))(
 		"checks each certificate sent against each other once: %s, within Node's 16 KiB of headers",
 		(label, { leaf, sent }) => {
