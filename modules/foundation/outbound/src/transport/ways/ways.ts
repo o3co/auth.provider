@@ -2,6 +2,7 @@ import { Agent as PlainAgent, request as plainRequest } from "node:http";
 import { Agent as TlsAgent } from "node:https";
 import type { LookupFunction, Socket } from "node:net";
 import { isIP, connect as plainConnect } from "node:net";
+import { Duplex } from "node:stream";
 import { type TLSSocket, connect as tlsConnect } from "node:tls";
 import type { Admitted, Policy } from "@mod/outbound-policy";
 import {
@@ -163,6 +164,21 @@ async function secured(socket: TLSSocket, signal: AbortSignal, check?: PeerCheck
 	}
 }
 
+/** What `Duplex.from` joins: node takes a pair of its own streams too, though its types name web streams alone. */
+type Pair = Parameters<typeof Duplex.from>[0];
+
+/** A checked connection on a stream of its own, as node refuses a request an open one with bytes unread, TLS's own records too; its errors heard to its end, it is let go once written, as node's socket is. */
+function handed(socket: TLSSocket): Duplex {
+	const stream = Duplex.from({ readable: socket, writable: socket } as unknown as Pair);
+	stream.on("error", () => {});
+	const destroySoon = () => {
+		if (stream.writable) stream.end();
+		if (stream.writableFinished) stream.destroy();
+		else stream.once("finish", () => stream.destroy());
+	};
+	return Object.assign(stream, { destroySoon });
+}
+
 /** How a request reaches its destination, and what to let go if it is never made. */
 interface Way {
 	readonly carry: { readonly agent: PlainAgent };
@@ -230,7 +246,7 @@ async function viaProxy(
 		until,
 	);
 	const agent = new TlsAgent({ keepAlive: false });
-	agent.createConnection = () => socket;
+	agent.createConnection = () => handed(socket);
 	return { carry: { agent }, release: () => socket.destroy() };
 }
 
@@ -260,7 +276,7 @@ async function atCheckedAddress(
 		until,
 	);
 	const agent = new TlsAgent({ keepAlive: false });
-	agent.createConnection = () => socket;
+	agent.createConnection = () => handed(socket);
 	return { carry: { agent }, release: () => socket.destroy() };
 }
 
