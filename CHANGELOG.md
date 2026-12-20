@@ -13,6 +13,8 @@ Changes up to 0.17.0 are in [the 0.17.0 changelog](https://github.com/o3co/auth.
 - `federation-grants`: a client permitted a connection could keep grants nobody connects for 30 days each, so what they held in the store had no practical bound (uncontrolled resource consumption). A grant never connected is now kept for its connection time and as long again ([U-0.19-152](docs/migration.md#u-0.19-152)). Upgrade; see GHSA-TODO-federation-grants.
 - `rp-logout`: one client whose back channel kept failing could fill the queue of back-channel logout notices, after which a logout that needed a notice answered `503` and no other client was told (denial of service). Past its share, `rp-logout.notices-per-client` in a window of `rp-logout.notify-within`, a client's failing notices are now given up rather than kept, so it keeps at most twice its share ([U-0.19-153](docs/migration.md#u-0.19-153)). Upgrade; see GHSA-TODO-rp-logout.
 - `federation-tokens`: the upstream logout route handed the upstream ID token, as the end of session's hint, to a client not named a receiver of upstream tokens (exposure of sensitive information). Only a receiver's redirect carries it now ([U-0.19-154](docs/migration.md#u-0.19-154)). Upgrade; see GHSA-TODO-federation-tokens.
+- `create-app`, `app-output`: the entrance and the lockfile check a generated app runs at its image build take node-semver 7.8.6, past a denial of service in range parsing (GHSA-rfgr-cjwv-66j6). An app generated before keeps the check it was given (#2941).
+- Tooling alone, nothing published: vitest's vite resolves 8.3.8, past a dev server's remote code execution (GHSA-p4f5-76q4-ffq7) (#2941).
 
 ## [0.19.3] - 2026-12-10
 
