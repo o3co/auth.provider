@@ -2,6 +2,15 @@ import { randomBytes } from "node:crypto";
 import { type NewPart, onNew } from "@mod/conformance";
 import { type SecondFactorPart, secondFactorArea } from "./area.ts";
 
+/** No proof asked before a first binding: a value `mfa-binding-proof` warns of at every start. */
+const unasked = { "mfa-binding-proof": { mode: "never" } };
+
+/** The sections under which an app composing `modules` asks no proof before a first binding; none where it composes no `mfa-binding-proof`. */
+export const bindingProofUnasked = (
+	modules: readonly string[],
+): Readonly<Record<string, Readonly<Record<string, unknown>>>> =>
+	modules.includes("@mod/mfa-binding-proof") ? unasked : {};
+
 const setUp = (part: SecondFactorPart): NewPart => ({
 	modules: [
 		"@mod/seal",
@@ -31,7 +40,7 @@ const setUp = (part: SecondFactorPart): NewPart => ({
 			: {}),
 		mfa: { mode: part.mode },
 		// As on legacy, no proof of the address is asked before a first binding.
-		...(part.mail ? { "mfa-binding-proof": { mode: "never" } } : {}),
+		...(part.mail ? unasked : {}),
 		// The scenes bind a code by mail as a factor that counts, which it is only where its proof adds `mfa`,
 		// unless a scene keeps mfa-email's default, a way back.
 		...(part.mail
