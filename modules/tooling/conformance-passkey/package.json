@@ -16,6 +16,7 @@
 		"@mod/conformance": "workspace:*",
 		"@mod/conformance-legacy": "workspace:*",
 		"@mod/conformance-oauth": "workspace:*",
+		"@mod/conformance-second-factor": "workspace:*",
 		"@mod/ledger-fakes": "workspace:*",
 		"vitest": "5.0.5"
 	},
@@ -23,7 +24,6 @@
 		"@mod/conformance-code": "workspace:*",
 		"@mod/conformance-identity": "workspace:*",
 		"@mod/conformance-keys": "workspace:*",
-		"@mod/conformance-second-factor": "workspace:*",
 		"@mod/spec-checklist": "workspace:*",
 		"@mod/webauthn": "workspace:*",
 		"jose": "6.2.13"
