@@ -2583,6 +2583,9 @@ importers:
       '@mod/mfa-entry':
         specifier: workspace:*
         version: link:../../second-factor/mfa-entry
+      '@mod/mfa-extensions':
+        specifier: workspace:*
+        version: link:../../second-factor/mfa-extensions
       '@mod/mfa-store':
         specifier: workspace:*
         version: link:../../templates/mfa-store
@@ -3214,6 +3217,9 @@ importers:
       '@mod/mfa':
         specifier: workspace:*
         version: link:../mfa
+      '@mod/mfa-entry':
+        specifier: workspace:*
+        version: link:../mfa-entry
       '@mod/mfa-extensions':
         specifier: workspace:*
         version: link:../mfa-extensions
@@ -3248,9 +3254,6 @@ importers:
       '@mod/mfa-binding-proof':
         specifier: workspace:*
         version: link:../mfa-binding-proof
-      '@mod/mfa-entry':
-        specifier: workspace:*
-        version: link:../mfa-entry
       '@mod/mfa-managing':
         specifier: workspace:*
         version: link:../mfa-managing

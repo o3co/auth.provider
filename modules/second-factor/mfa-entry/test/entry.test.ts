@@ -10,9 +10,14 @@ import {
 	type Module,
 	Unavailable,
 } from "@mod/kernel";
-import { quietRuntime, takesUnused } from "@mod/kernel/testing";
+import { quietRuntime, recordingLog, takesUnused } from "@mod/kernel/testing";
 import { type Enforcer, enforcers } from "@mod/mfa";
-import { type FactorKind, factorKinds, secondFactorAmr } from "@mod/mfa-extensions";
+import {
+	type FactorKind,
+	factorKinds,
+	firstBindingGates,
+	secondFactorAmr,
+} from "@mod/mfa-extensions";
 import { type FactorReading, factorReading } from "@mod/mfa-reading";
 import { sessionRules, sessions } from "@mod/session";
 import { openedOf, sessionStandIn } from "@mod/session/testing";
@@ -28,7 +33,11 @@ let shift = 0;
 let stopped: number | undefined;
 /** `session`'s recent-authentication window, as its stand-in counts it. */
 const recentMs = sessionRules.credentialsSecondsDefault * 1000;
-const runtime = quietRuntime({ clock: { now: () => (stopped ?? Date.now()) + shift } });
+const logged = recordingLog();
+const runtime = quietRuntime({
+	clock: { now: () => (stopped ?? Date.now()) + shift },
+	log: logged.log,
+});
 afterEach(() => {
 	shift = 0;
 	stopped = undefined;
@@ -219,4 +228,100 @@ it("refuses to boot under required mode unless a composed kind both counts and a
 	).rejects.toBeInstanceOf(BootRefused);
 	await expect(serve(new Set(), { required: true })).resolves.toBeDefined();
 	await expect(serve(new Set(), { kinds: [kind(true, false)] })).resolves.toBeDefined();
+});
+
+it("offers a session's entry to bind a factor by the credentials rule: a recent second factor, or a recent sign-in while none counts", async () => {
+	const holding = new Set<string>();
+	const { app, asked } = await serve(holding, { unreadable: new Set(["ivy"]) });
+	stopped = Date.now();
+	const now = runtime.clock.now();
+	const context = (subject: string, amr: string[], extra = {}) =>
+		({ subject, amr, authenticatedAt: now, provenSince: now, ...extra }) as never;
+	const mayBind = app.get(secondFactors).mayBind;
+	const admit = { kind: "admit" };
+	const stepUp = { kind: "short", answer: { error: "step_up_required" } };
+	expect(await mayBind(context("hal", ["pwd"]))).toEqual(admit);
+	expect(await mayBind(context("hal", ["pwd"], { authenticatedAtUnknown: true }))).toEqual(stepUp);
+	expect(await mayBind(context("hal", ["pwd"], { authenticatedAt: now - recentMs - 1 }))).toEqual(
+		stepUp,
+	);
+	holding.add("hal");
+	expect(await mayBind(context("hal", ["pwd"]))).toEqual(stepUp);
+	expect(await mayBind(context("hal", ["pwd", secondFactorAmr]))).toEqual(admit);
+	// mfa first, every time.
+	expect(asked).toEqual(Array(5).fill("hal credentials"));
+	await expect(mayBind(context("ivy", ["pwd", secondFactorAmr]))).rejects.toSatisfy(isUnavailable);
+});
+
+describe("changing credentials while the subject holds no counting factor", () => {
+	/** A first-binding gate saying whether it may ask a proof; one built with nothing says nothing. */
+	const gate = (name: string, mayAsk?: () => boolean) =>
+		defineModule({ name, replicaSafe: true, takes: [] }, (m) => [
+			m.contribute(firstBindingGates).by(() => ({
+				admits: async () => true,
+				...(mayAsk ? { mayAsk } : {}),
+			})),
+		]);
+	const enrol = { kind: "short", requirement: "mfa", answer: { error: "mfa_enrollment_required" } };
+
+	it("falls short on a recent sign-in alone where a gate may ask a proof, so a first binding goes through it", async () => {
+		const asking = [gate("never-asks", () => false), gate("asks", () => true)];
+		const { app, opened, signedIn } = await serve(new Set(), {}, asking);
+		const bare = await signedIn("joy", ["pwd"]);
+		expect(await opened.enterFor(bare, "credentials")).toEqual(enrol);
+		// The session's own enrolment still enters, and is asked the proof there.
+		const session = await opened.enter(bare);
+		expect(await app.get(secondFactors).mayBind(session?.context as never)).toEqual({
+			kind: "admit",
+		});
+		const proved = await signedIn("joy", ["pwd", "otp", secondFactorAmr]);
+		expect((await opened.enterFor(proved, "credentials")).kind).toBe("entered");
+	});
+
+	it("warns at every start where a gate may ask and no composed kind both counts and adds mfa, as nothing then lifts the hold", async () => {
+		const warned = async (gates: Module[], kinds?: FactorKind[]) => {
+			const from = logged.lines().length;
+			await serve(new Set(), kinds ? { kinds } : {}, gates);
+			return logged
+				.lines()
+				.slice(from)
+				.filter((line) => line.event.startsWith("mfa-entry."));
+		};
+		const stuck = {
+			level: "warn",
+			event: "mfa-entry.no_first_binding",
+			fields: {
+				reason:
+					"a subject signing in without mfa and holding no counting factor can register no passkey and link no IdP: no composed kind both counts and adds mfa",
+			},
+		};
+		const asks = gate("asks", () => true);
+		expect(await warned([asks], [kind(true, false)])).toEqual([stuck]);
+		expect(await warned([asks], [kind(false, true)])).toEqual([stuck]);
+		expect(await warned([asks])).toEqual([]);
+		expect(await warned([gate("never-asks", () => false)], [kind(true, false)])).toEqual([]);
+		expect(await warned([], [kind(true, false)])).toEqual([]);
+	});
+
+	it("admits a recent sign-in as before where no gate may ask: none composed, one saying it cannot, one saying nothing", async () => {
+		for (const gates of [[], [gate("never-asks", () => false)], [gate("says-nothing")]]) {
+			const { opened, signedIn } = await serve(new Set(), {}, gates);
+			const bare = await signedIn("kit", ["pwd"]);
+			expect((await opened.enterFor(bare, "credentials")).kind).toBe("entered");
+		}
+	});
+
+	it("is judged as before where a factor is held, or the sign-in is not recent, and asks mfa first", async () => {
+		const holding = new Set(["lee"]);
+		const { opened, signedIn, asked } = await serve(holding, { unreadable: new Set(["max"]) }, [
+			gate("asks", () => true),
+		]);
+		const stepUp = { kind: "short", requirement: "mfa", answer: { error: "step_up_required" } };
+		expect(await opened.enterFor(await signedIn("lee", ["pwd"]), "credentials")).toEqual(stepUp);
+		const unknown = await signedIn("liz", ["pwd"], "unknown");
+		expect(await opened.enterFor(unknown, "credentials")).toEqual(stepUp);
+		expect(asked).toEqual(["lee credentials", "liz credentials"]);
+		const unread = await signedIn("max", ["pwd"]);
+		await expect(opened.enterFor(unread, "credentials")).rejects.toSatisfy(isUnavailable);
+	});
 });

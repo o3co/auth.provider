@@ -2,7 +2,14 @@ import { randomBytes } from "node:crypto";
 import { auditStandIn } from "@mod/audit/testing";
 import http from "@mod/http/module";
 import { httpConfig, testRequest } from "@mod/http/testing";
-import { assemble, BootRefused, defineModule, isUnavailable, kernelConfig } from "@mod/kernel";
+import {
+	assemble,
+	BootRefused,
+	contract,
+	defineModule,
+	isUnavailable,
+	kernelConfig,
+} from "@mod/kernel";
 import { quietRuntime, recordingLog, takesUnused } from "@mod/kernel/testing";
 import gatesModule from "@mod/login-gates/module";
 import { factorStore, proofSteps, type StoredFactors } from "@mod/mfa";
@@ -10,7 +17,7 @@ import mfaModule from "@mod/mfa/module";
 import { mfaConfig, updatingTogether } from "@mod/mfa/testing";
 import { factorBinding } from "@mod/mfa-binding";
 import mfaEntry from "@mod/mfa-entry/module";
-import { factorKinds } from "@mod/mfa-extensions";
+import { factorKinds, firstBindingGates } from "@mod/mfa-extensions";
 import { memoryRecords } from "@mod/records/testing";
 import sealModule from "@mod/seal/module";
 import { sealConfig } from "@mod/seal/testing";
@@ -72,6 +79,16 @@ const owning = defineModule({ name: "proof-contact", replicaSafe: false, takes: 
 	})),
 ]);
 
+/** What each composed first-binding gate says of asking anyone, read the way a judgement with no subject reads it. */
+const gatesSay = contract<readonly (boolean | undefined)[]>("test.gates-say");
+const reading = defineModule(
+	{ name: "gates-reader", replicaSafe: true, takes: [firstBindingGates] },
+	(m) => [
+		m
+			.provide(gatesSay)
+			.by(async (c) => (await c.collect(firstBindingGates)).map((gate) => gate.mayAsk?.())),
+	],
+);
 async function serve(mode?: "never" | "when-available" | "always", proofs = [owning]) {
 	const stand = memoryRecords<StoredFactors>(() => runtime.clock.now(), { shards: 1, perShard: 1 });
 	const store = defineModule({ name: "factor-store", replicaSafe: false, takes: [] }, (m) => [
@@ -100,6 +117,7 @@ async function serve(mode?: "never" | "when-available" | "always", proofs = [own
 			counting("key"),
 			...proofs,
 			bindingProofModule,
+			reading,
 		],
 		config: {
 			...kernelConfig(),
@@ -113,6 +131,7 @@ async function serve(mode?: "never" | "when-available" | "always", proofs = [own
 	const app = await assemble(input);
 	stop = () => app.stop(1000);
 	const asking = app.get(bindingProof);
+	const says = app.get(gatesSay);
 	const decided = app.get(factorBinding);
 	const inAMinute = () => runtime.clock.now() + 60_000;
 	/** A pass for the subject, bound to a transaction and kind; a proof that gives none fails the test. */
@@ -131,7 +150,7 @@ async function serve(mode?: "never" | "when-available" | "always", proofs = [own
 		if (proved.kind !== "valid") throw new Error(proved.kind);
 		return decided.bind(subject, begun.pending, proved.state);
 	};
-	return { input, asking, decided, passOf, bindCode, inAMinute, sessions: app.get(sessions) };
+	return { input, asking, decided, says, passOf, bindCode, inAMinute, sessions: app.get(sessions) };
 }
 
 it("takes all it names, whatever the mode", async () => {
@@ -218,7 +237,9 @@ it("warns at every start where it asks nothing, under never or with no proof com
 		{
 			level: "warn",
 			event: "mfa-binding-proof.never_asked",
-			fields: { reason: "a first counting factor binds with no binding proof asked" },
+			fields: {
+				reason: "a first counting factor, passkey or IdP link is added with no binding proof asked",
+			},
 		},
 	]);
 	await stop();
@@ -230,7 +251,8 @@ it("warns at every start where it asks nothing, under never or with no proof com
 		level: "warn",
 		event: "mfa-binding-proof.none_available",
 		fields: {
-			reason: "no binding proof is composed, so a first counting factor binds with none asked",
+			reason:
+				"no binding proof is composed, so a first counting factor, passkey or IdP link is added with none asked",
 		},
 	});
 });
@@ -242,6 +264,19 @@ it("asks nothing under never, and the first contributed under always", async () 
 	await stop();
 	const always = await serve("always");
 	expect(await always.asking.asks("nobody")).toBe("proof");
+});
+
+it("tells mfa-entry it may ask anyone unless the mode is never or no proof is composed, whatever a subject's address", async () => {
+	for (const [mode, proofs, may] of [
+		[undefined, [owning], true],
+		["always", [owning], true],
+		["when-available", [], false],
+		["never", [owning], false],
+	] as const) {
+		const { says } = await serve(mode, [...proofs]);
+		expect(says, String(mode)).toEqual([may]);
+		await stop();
+	}
 });
 
 it("refuses to boot under always with no proof composed, naming the proofs", async () => {

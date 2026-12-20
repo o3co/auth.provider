@@ -20,4 +20,4 @@ Internal module of `mfa-flows`: what each of the package's internal modules is g
 - The enrollment routes and an enrollment's challenge go to the flow contributed to `enrollmentFlow`.
 
 ## Depends on
-- `kernel` (the build context); `audit`, `login-gates`, `mfa-reading`, `rate-limit`, `session`, `subject-revocation` (the contracts it hands on); the package's contract (`enrollmentFlow`), internal modules, section and store interfaces.
+- `kernel` (the build context); `audit`, `login-gates`, `mfa-entry`, `mfa-reading`, `rate-limit`, `session`, `subject-revocation` (the contracts it hands on); the package's contract (`enrollmentFlow`), internal modules, section and store interfaces.

@@ -210,6 +210,38 @@ describe("a binding proof before a first factor", () => {
 		expect(await s.app.get(factorManaging).rename("ora", factor, "a")).toBe("renamed");
 	});
 
+	/** The credentials entry of the session in the served browser, as a passkey's registration or an IdP's link enters. */
+	const entryOf = async (s: Served) => {
+		const cookie = `__Host-session=${s.jar().get("__Host-session") ?? ""}`;
+		const request = testRequest({ headers: new Map([["cookie", cookie]]) });
+		return s.app.get(sessions).enterFor(request, "credentials");
+	};
+
+	it("holds a session holding no factor short of changing credentials where a proof is composed, while its own first binding goes on behind the proof", async () => {
+		const s = await serve({}, [contactProof]);
+		await s.signIn("pia");
+		expect(await entryOf(s)).toEqual({
+			kind: "short",
+			requirement: "mfa",
+			answer: { error: "mfa_enrollment_required" },
+		});
+		const sent = contact.sent;
+		const asked = await s.call("POST", "/session/mfa/enrollment", { kind: "code" });
+		expect([asked.status, asked.body.error, contact.sent]).toEqual([
+			403,
+			"mfa_binding_proof_required",
+			sent + 1,
+		]);
+		expect((await boundOnProof(s, String(asked.body.transaction))).status).toBe(200);
+		expect((await entryOf(s)).kind).toBe("entered");
+	});
+
+	it("admits a recent sign-in to change credentials as before where no proof is composed", async () => {
+		const s = await serve();
+		await s.signIn("pia");
+		expect((await entryOf(s)).kind).toBe("entered");
+	});
+
 	it("writes no recovery codes when the session cannot be raised to show them", async () => {
 		const s = await serve({}, [contactProof]);
 		await s.signIn("rae");
