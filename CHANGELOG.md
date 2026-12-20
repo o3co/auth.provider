@@ -16,6 +16,10 @@ Changes up to 0.17.0 are in [the 0.17.0 changelog](https://github.com/o3co/auth.
 - `create-app`, `app-output`: the entrance and the lockfile check a generated app runs at its image build take node-semver 7.8.6, past a denial of service in range parsing (GHSA-rfgr-cjwv-66j6). An app generated before keeps the check it was given (#2941).
 - Tooling alone, nothing published: vitest's vite resolves 8.3.8, past a dev server's remote code execution (GHSA-p4f5-76q4-ffq7) (#2941).
 
+### Fixed
+
+- `outbound`: on Node 24.24, 26.15 and later, the `node:24.24-alpine` a generated app has built on since 0.19.3 among them, a request through the proxy failed now and then as `unreachable`: Node refused the request its connection while the destination's TLS handshake answer waited unread on it. The request now takes the connection on a stream of its own (#2942).
+
 ## [0.19.3] - 2026-12-10
 
 ### Security
