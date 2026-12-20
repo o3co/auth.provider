@@ -23,9 +23,11 @@ const noAnswer = async (): Promise<number> => {
  */
 function noticesFor(
 	answers: (() => Promise<number>)[] = [],
-	more: Partial<Pick<NoticeParts, "shares" | "share">> = {},
+	more: Partial<Pick<NoticeParts, "shares" | "share" | "clients" | "keys">> = {},
 ) {
 	let now = 1_800_000_000_000;
+	/** Whether the store refuses to keep a notice, as a full shard does. */
+	let full = false;
 	const made = now;
 	const notice = JSON.stringify({
 		client: "app",
@@ -38,6 +40,7 @@ function noticesFor(
 	const kept = new Set<string>([notice]);
 	const pending: PendingNotices = {
 		add: async (added) => {
+			if (full) throw new Unavailable("rp-logout-store");
 			kept.add(added);
 		},
 		done: async (settled) => {
@@ -93,6 +96,9 @@ function noticesFor(
 		now: () => now,
 		advance: (ms: number) => {
 			now += ms;
+		},
+		fill: (to: boolean) => {
+			full = to;
 		},
 	};
 }
@@ -228,7 +234,7 @@ it("another client's share is its own", async () => {
 	expect(t.kept().map((k) => k.client)).toEqual(["app", "other"]);
 });
 
-it("leaves a failed notice as it was where its share cannot be counted, tried again at the next sweep", async () => {
+it("keeps a failed notice to wait, uncounted, where its share cannot be counted", async () => {
 	const down: Pick<RateLimit, "hit"> = {
 		hit: async () => {
 			throw new Unavailable("rate-limit");
@@ -236,7 +242,68 @@ it("leaves a failed notice as it was where its share cannot be counted, tried ag
 	};
 	const t = noticesFor([unavailable, async () => 200], { shares: down });
 	await t.notices.deliver([t.notice]);
-	expect(t.kept()).toEqual([JSON.parse(t.notice)]);
+	expect(t.kept()).toEqual([{ ...JSON.parse(t.notice), after: t.made + retryMs }]);
+	t.advance(retryMs);
 	await t.notices.sweep();
 	expect([t.sent.length, t.kept()]).toEqual([2, []]);
+});
+
+it("counts only the client's own failures: its asking again, or no answer from it but for outbound's own load", async () => {
+	const failing =
+		(failure: "timeout" | "unreachable" | "proxy-refused") => async (): Promise<number> => {
+			throw new OutboundUnavailable(failure);
+		};
+	for (const own of [
+		unavailable,
+		async () => 429,
+		failing("timeout"),
+		failing("unreachable"),
+		failing("proxy-refused"),
+	]) {
+		const counted = sharesOf();
+		const t = noticesFor([own], { shares: counted.shares });
+		await t.notices.deliver([t.notice]);
+		expect([counted.asked.length, t.kept().map((k) => k.after)]).toEqual([1, [t.made + retryMs]]);
+	}
+});
+
+it("leaves a notice as it was, uncounted, where the try fails on this side, tried again at the next sweep", async () => {
+	const down = async (): Promise<never> => {
+		throw new Unavailable("down");
+	};
+	const busy = async (): Promise<number> => {
+		throw new OutboundUnavailable("busy");
+	};
+	for (const [answers, more] of [
+		[[], { clients: { find: down } }],
+		[[], { keys: { sign: down } }],
+		[[busy], {}],
+	] as const) {
+		const counted = sharesOf();
+		const t = noticesFor([...answers], { shares: counted.shares, ...more });
+		await t.notices.deliver([t.notice]);
+		expect([counted.asked, t.kept()]).toEqual([[], [JSON.parse(t.notice)]]);
+	}
+	// Tried again at the next sweep, with no wait: outbound free again, it goes.
+	const t = noticesFor([busy]);
+	await t.notices.deliver([t.notice]);
+	await t.notices.sweep();
+	expect([t.sent.length, t.kept()]).toEqual([2, []]);
+});
+
+it("counts a notice once its wait is kept: where the store cannot keep it, neither is it counted", async () => {
+	const counted = sharesOf();
+	const t = noticesFor([unavailable, unavailable, unavailable, unavailable], {
+		shares: counted.shares,
+	});
+	t.fill(true);
+	await t.notices.deliver([t.notice]);
+	await t.notices.sweep();
+	expect([counted.asked.length, t.kept()]).toEqual([0, [JSON.parse(t.notice)]]);
+	t.fill(false);
+	await t.notices.sweep();
+	expect(counted.asked).toHaveLength(1);
+	t.advance(retryMs);
+	await t.notices.sweep();
+	expect([t.sent.length, counted.asked.length]).toEqual([4, 1]);
 });
