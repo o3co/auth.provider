@@ -45,8 +45,7 @@
 - A rotated refresh token is kept when the answer matches the IdP type's token answer schema, even where the rest of it is refused here, as a scope wider than the login's grant, or unreadable, is (`500 refresh_failed`).
 - An upstream logout removes the IdP's entry before it builds the upstream URL.
 - The return goes to the upstream only on an exact match of the client's list.
-- The id_token goes to the upstream only as the hint.
-- Tokens and upstream text reach neither answers, logs nor audit.
+- The id_token leaves only as the hint, in a receiver's `303`; other tokens and upstream text reach no answer, log or audit.
 
 ## Data
 - A failed refresh answers the same for 30 seconds without asking the upstream: kept in each process, by session, IdP and a hash of the access token.
