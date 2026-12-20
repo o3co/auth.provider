@@ -12,5 +12,8 @@ Internal module of `outbound`: carrying one request, admitted by the policy, to 
 - `send` (the request, the policy's admission and limits, a resolver, a route if a proxy is set) → the answer, or a refusal or a failure the package throws as unavailable.
 - `Resolver`, `Lookup`, `systemLookup` (the system's lookup in this process), `Route` (the proxy, how its name resolves, its authorization, the hosts left direct), and `decided` (the headers outbound alone sets).
 
+## Invariants
+- A TLS connection through the proxy's tunnel, open as its request takes it (a direct one still connects then), goes to the request on a stream of its own: the destination's records waiting unread, its handshake's answer too, are TLS's to read, never bytes node refuses an open connection for. Once its answer is read, or it is given up, the connection is let go, whether or not the destination ends its side.
+
 ## Depends on
-- `outbound-policy` (admission, refusals, limits), `tls`, the package's contract (unavailable and its failure); node's `dns`, `http`, `https`, `net` and `tls`
+- `outbound-policy` (admission, refusals, limits), `tls`, the package's contract (unavailable and its failure); node's `dns`, `http`, `https`, `net`, `stream` and `tls`
