@@ -10,7 +10,7 @@ import {
 	type Module,
 	Unavailable,
 } from "@mod/kernel";
-import { quietRuntime, takesUnused } from "@mod/kernel/testing";
+import { quietRuntime, recordingLog, takesUnused } from "@mod/kernel/testing";
 import { type Enforcer, enforcers } from "@mod/mfa";
 import {
 	type FactorKind,
@@ -33,7 +33,11 @@ let shift = 0;
 let stopped: number | undefined;
 /** `session`'s recent-authentication window, as its stand-in counts it. */
 const recentMs = sessionRules.credentialsSecondsDefault * 1000;
-const runtime = quietRuntime({ clock: { now: () => (stopped ?? Date.now()) + shift } });
+const logged = recordingLog();
+const runtime = quietRuntime({
+	clock: { now: () => (stopped ?? Date.now()) + shift },
+	log: logged.log,
+});
 afterEach(() => {
 	shift = 0;
 	stopped = undefined;
@@ -272,6 +276,31 @@ describe("changing credentials while the subject holds no counting factor", () =
 		});
 		const proved = await signedIn("joy", ["pwd", "otp", secondFactorAmr]);
 		expect((await opened.enterFor(proved, "credentials")).kind).toBe("entered");
+	});
+
+	it("warns at every start where a gate may ask and no composed kind both counts and adds mfa, as nothing then lifts the hold", async () => {
+		const warned = async (gates: Module[], kinds?: FactorKind[]) => {
+			const from = logged.lines().length;
+			await serve(new Set(), kinds ? { kinds } : {}, gates);
+			return logged
+				.lines()
+				.slice(from)
+				.filter((line) => line.event.startsWith("mfa-entry."));
+		};
+		const stuck = {
+			level: "warn",
+			event: "mfa-entry.no_first_binding",
+			fields: {
+				reason:
+					"a subject signing in without mfa and holding no counting factor can register no passkey and link no IdP: no composed kind both counts and adds mfa",
+			},
+		};
+		const asks = gate("asks", () => true);
+		expect(await warned([asks], [kind(true, false)])).toEqual([stuck]);
+		expect(await warned([asks], [kind(false, true)])).toEqual([stuck]);
+		expect(await warned([asks])).toEqual([]);
+		expect(await warned([gate("never-asks", () => false)], [kind(true, false)])).toEqual([]);
+		expect(await warned([], [kind(true, false)])).toEqual([]);
 	});
 
 	it("admits a recent sign-in as before where no gate may ask: none composed, one saying it cannot, one saying nothing", async () => {
