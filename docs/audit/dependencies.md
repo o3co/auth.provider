@@ -298,7 +298,7 @@ flowchart LR
 | `@mod/conformance-mtls` | verification | `@mod/conformance`, `@mod/conformance-keys`, `@mod/conformance-legacy`, `@mod/conformance-oauth` |
 | `@mod/conformance-oauth` | verification | `@mod/conformance`, `@mod/conformance-keys`, `@mod/conformance-legacy` |
 | `@mod/conformance-ops` | verification | `@mod/conformance`, `@mod/conformance-keys`, `@mod/conformance-legacy`, `@mod/conformance-oauth` |
-| `@mod/conformance-passkey` | verification | `@mod/conformance`, `@mod/conformance-legacy`, `@mod/conformance-oauth`, `@mod/ledger-fakes` |
+| `@mod/conformance-passkey` | verification | `@mod/conformance`, `@mod/conformance-legacy`, `@mod/conformance-oauth`, `@mod/conformance-second-factor`, `@mod/ledger-fakes` |
 | `@mod/conformance-recipes` | verification | `@mod/conformance`, `@mod/create-app` |
 | `@mod/conformance-second-factor` | verification | `@mod/conformance`, `@mod/conformance-legacy` |
 | `@mod/conformance-tunnel` | verification | none |
