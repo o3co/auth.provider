@@ -35,10 +35,10 @@ export const revokedSince = async (revocation: Pick<SubjectRevocation, "check">,
 	(await revocation.check(t.subject, t.startedAt)) === "revoked";
 
 /**
- * A session's own enrolment's entry: at `none`, then by `mfa-entry`'s judgement of binding, the rule
- * `credentials` judges by; the session, or the answer refusing it. Levels are not cumulative, so this
- * asks what a `credentials` entry asks while `mfa-entry` alone judges it, as it does: none other is
- * composed, and a proof given in the session ends this door.
+ * A session's own enrolment's entry, for its start, challenge and completion, whatever the subject
+ * holds: at `none`, then by `mfa-entry`'s judgement of binding, the `credentials` rule short of the
+ * first-binding gates' part; the session, or the answer refusing it. No other requirement judging
+ * `credentials` is asked, until a proof given in the session can admit `credentials` and this goes.
  */
 export const managingBy =
 	(binding: Pick<SecondFactors, "mayBind">) =>
