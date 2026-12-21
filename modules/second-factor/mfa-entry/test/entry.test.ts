@@ -307,12 +307,33 @@ describe("changing credentials while the subject holds no counting factor", () =
 		expect(await warned([], [kind(true, false)])).toEqual([]);
 	});
 
-	it("admits a recent sign-in as before where no gate may ask: none composed, one saying it cannot, one saying nothing", async () => {
-		for (const gates of [[], [gate("never-asks", () => false)], [gate("says-nothing")]]) {
+	it("admits a recent sign-in as before where no gate may ask: none composed, or each saying it cannot", async () => {
+		for (const gates of [[], [gate("never-asks", () => false)]]) {
 			const { opened, signedIn } = await serve(new Set(), {}, gates);
 			const bare = await signedIn("kit", ["pwd"]);
 			expect((await opened.enterFor(bare, "credentials")).kind).toBe("entered");
 		}
+	});
+
+	it("holds a recent sign-in alone where a gate's mayAsk answers anything but false, or the gate offers none, and warns where nothing lifts it", async () => {
+		// Past the type: a gate whose answer is not a boolean, and one offering no mayAsk at all.
+		const unsure = gate("answers-nothing", (() => undefined) as unknown as () => boolean);
+		for (const gates of [
+			[unsure],
+			[gate("offers-none")],
+			[gate("never-asks", () => false), unsure],
+		]) {
+			const { opened, signedIn } = await serve(new Set(), {}, gates);
+			const bare = await signedIn("kit", ["pwd"]);
+			expect(await opened.enterFor(bare, "credentials")).toEqual(enrol);
+		}
+		const from = logged.lines().length;
+		await serve(new Set(), { kinds: [kind(true, false)] }, [unsure]);
+		const events = logged
+			.lines()
+			.slice(from)
+			.map((line) => line.event);
+		expect(events).toContain("mfa-entry.no_first_binding");
 	});
 
 	it("is judged as before where a factor is held, or the sign-in is not recent, and asks mfa first", async () => {

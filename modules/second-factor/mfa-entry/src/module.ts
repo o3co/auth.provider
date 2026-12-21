@@ -1,6 +1,11 @@
 import { defineModule } from "@mod/kernel";
 import { enforcers } from "@mod/mfa";
-import { factorKinds, firstBindingGates, secondFactorAmr } from "@mod/mfa-extensions";
+import {
+	type FirstBindingGate,
+	factorKinds,
+	firstBindingGates,
+	secondFactorAmr,
+} from "@mod/mfa-extensions";
 import { type FactorReading, factorReading } from "@mod/mfa-reading";
 import { type AuthContext, type Sessions, sessions } from "@mod/session";
 import { entryRequirements } from "@mod/session-requirements";
@@ -42,6 +47,8 @@ const bindingRule =
 		return holds ? "short" : "signed-in";
 	};
 const stepUp = short("step_up_required");
+/** Whether a gate may ask a proof: only `false` says it never asks, so one answering anything else, whatever its type says, may. */
+const mayAskAny = (gates: readonly FirstBindingGate[]) => gates.some((g) => g.mayAsk?.() !== false);
 
 export default defineModule(
 	{
@@ -73,7 +80,7 @@ export default defineModule(
 			const rule = bindingRule(decided, c.late(sessions));
 			const gates = await c.collect(firstBindingGates);
 			// Warned, not refused, as refusing would stop deployments that run and push them to asking no proof.
-			if (!lifting && gates.some((g) => g.mayAsk?.())) {
+			if (!lifting && mayAskAny(gates)) {
 				c.log.warn("mfa-entry.no_first_binding", {
 					reason:
 						"a subject signing in without mfa and holding no counting factor can register no passkey and link no IdP: no composed kind both counts and adds mfa",
@@ -86,7 +93,7 @@ export default defineModule(
 			const credentials = async (context: AuthContext): Promise<Admission> => {
 				const judged = await rule(context);
 				if (judged === "short") return stepUp;
-				if (judged === "proven" || !gates.some((g) => g.mayAsk?.())) return admit;
+				if (judged === "proven" || !mayAskAny(gates)) return admit;
 				return short("mfa_enrollment_required");
 			};
 			return {
