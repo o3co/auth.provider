@@ -238,6 +238,7 @@ To shorten a delay: shorten `tokens.access-token-lifetime`, compose `subject-tok
     - A nonce is asked at the token endpoint by default (`dpop.nonce.required = as`), so a proof made ahead is refused there; `never` asks none, and every start warns `dpop.nonce_not_asked`.
     - What proofs keep in the store at a resource is counted per token subject, whatever the key or source: `dpop.proofs` in `dpop.proofs-window`, default 60 in `1m`. A count that cannot be made answers `503`.
   - A token bound to a key or certificate is refused when presented under another scheme, so a binding cannot be stripped.
+  - mTLS under `mtls.mode = pki`: choosing a certificate's path checks a bounded number of signatures, and under a certificate the client sent, only where its key is of a bounded shape or it is one of the anchors (`mtls`' card).
 - **Not guaranteed:**
   - A total bound on what proofs keep: the count is per subject, so the bound across a deployment is its accounts and clients times `dpop.proofs`.
   - A count of each client's own: a subject's count is shared, so any client holding that subject's token can use it up for the subject's other clients, with nothing captured, and their requests wait until the count's window ends.
