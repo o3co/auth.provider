@@ -54,7 +54,7 @@ export const section = z.strictObject({
 	retention: seconds(86_400, 31_536_000)
 		.prefault("30d")
 		.describe(
-			"How long a grant's record, and its subject listing, are kept once it can no longer be used, so its status still answers why: past its end or its revocation; a grant never connected is kept its connection time and as long again instead. It is set as the record is written, so a change applies to grants lodged, connected or revoked after it: a duration with a unit, from 1d to 365d, e.g. 30d.",
+			"How long a grant's record, and its subject listing, are kept once it can no longer be used, so its status still answers why: past its end or its revocation, once connected; a grant never connected is kept by its connection time instead. It is set as the record is written, so a change applies to grants lodged, connected or revoked after it: a duration with a unit, from 1d to 365d, e.g. 30d.",
 		),
 	"lock-lifetime": seconds(1, 60)
 		.prefault("10s")

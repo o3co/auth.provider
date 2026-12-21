@@ -15,7 +15,7 @@ Internal module of `federation-grants`: how long a grant's record and its subjec
 
 ## Invariants
 - A grant is kept `retention` past its end once connected, and past its revocation as below; one never connected, its connection time and as long again from its lodging (`api`), not `retention`. Each is set as the record is written, so a change applies to grants lodged, connected or revoked after it.
-- A revoked grant is kept `retention` past the earlier of its revocation and its end (a grant never connected, its intent's end), at least a millisecond, so one revoked past its end is never kept longer for it.
+- A revoked grant is kept past the earlier of its revocation and its end: `retention` once connected; never connected, its connection time as its record holds it (from its lodging to its intent's end), so a revocation never keeps it longer than its lodging did. At least a millisecond, so one revoked past its end is never kept longer for it.
 - A revoked grant is taken off its subject's listing; a failed write is logged as `federation-grants.listing_failed` and passed, as a listing's is: the boundary still refuses.
 
 ## Depends on
