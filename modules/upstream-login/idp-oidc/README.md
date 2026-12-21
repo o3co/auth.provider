@@ -48,7 +48,7 @@
 - A delegation's exchange sends the delegation's resource with the code.
 - A delegation's exchange checks the id_token as a login's does, and names the issuer.
 - A delegation's answer that does not say its scope has the delegation's scopes.
-- The session ends at the description's `end_session_endpoint` (or `end-session-endpoint`) with the id_token hint, return URI, state and client ID.
+- The session ends at the description's `end_session_endpoint` (or `end-session-endpoint`) with the id_token hint, return URI and state it is given, and its client ID.
 - Without an end of session endpoint, the upstream offers no end of session. One whose description is awaited offers it, and answers none once the description read names none.
 - While its description is awaited, every request needing its endpoints is unavailable: a start, a code exchange, a refresh, a delegation's (a start it refuses as a value still refused), an end of session.
 
