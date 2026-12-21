@@ -66,11 +66,19 @@ export default defineModule(
 			const decided = await c.get(factorReading);
 			const required = decided.secondFactorRequired();
 			const kinds = await c.collect(factorKinds);
-			if (required && !kinds.some((k) => k.counts && k.addsSecondFactor)) {
+			const lifting = kinds.some((k) => k.counts && k.addsSecondFactor);
+			if (required && !lifting) {
 				return c.refuse("mfa.mode", "required needs a kind that counts to add mfa");
 			}
 			const rule = bindingRule(decided, c.late(sessions));
 			const gates = await c.collect(firstBindingGates);
+			// Warned, not refused, as refusing would stop deployments that run and push them to asking no proof.
+			if (!lifting && gates.some((g) => g.mayAsk?.())) {
+				c.log.warn("mfa-entry.no_first_binding", {
+					reason:
+						"a subject signing in without mfa and holding no counting factor can register no passkey and link no IdP: no composed kind both counts and adds mfa",
+				});
+			}
 			/**
 			 * The binding rule, except a recent sign-in alone, with no counting factor held, falls short where a
 			 * gate may ask a proof: a first binding then goes through the session's own enrolment, behind it.
