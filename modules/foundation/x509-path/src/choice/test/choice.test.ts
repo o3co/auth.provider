@@ -1,8 +1,10 @@
-import { X509Certificate } from "node:crypto";
+import { type KeyObject, X509Certificate } from "node:crypto";
 import { getCACertificates } from "node:tls";
-import { describe, expect, it } from "vitest";
-import { type Issued, issue } from "../../testing.ts";
+import { describe, expect, it, vi } from "vitest";
+import { ecKeys, type Issued, issue } from "../../testing.ts";
 import { chosen, trustOf } from "../choice.ts";
+import { leafUnderN, longExponentChain, ordinaryRoot, outOfShape } from "./fixtures/keys.ts";
+import { atEdge, shapeRoot } from "./fixtures/shapes.ts";
 
 /** What a choice gives, as its kind and the CNs of the chain chosen, by their DER. */
 const pickOf = (leaf: Issued, sent: readonly Issued[], anchors: readonly Issued[], depth = 4) => {
@@ -17,6 +19,44 @@ const pickOf = (leaf: Issued, sent: readonly Issued[], anchors: readonly Issued[
 	return picked.chain
 		.map((der) => new X509Certificate(der).subject.replace(/^CN=/, ""))
 		.join(" > ");
+};
+/** A trust of these anchors alone. */
+const anchoring = (...anchors: Uint8Array[]) => trustOf({ anchors, selfSignedAnchorsOnly: false });
+/** Two of the chain over keys out of shape: the first four are signed under the last four's key. */
+const [under, above] = [longExponentChain[0], longExponentChain[4]] as [Uint8Array, Uint8Array];
+/** A trust of `above` as the anchor, and `under` as an intermediate. */
+const underAbove = () =>
+	trustOf({ anchors: [above], intermediates: [under], selfSignedAnchorsOnly: false });
+/** Whether a key is of the shape the choice verifies a sent issuer under: RSA with an exponent of 64 bits at most, or EC on P-256, P-384 or P-521. */
+const cheap = (key: KeyObject) => {
+	const details = key.asymmetricKeyDetails;
+	if (key.asymmetricKeyType === "rsa" || key.asymmetricKeyType === "rsa-pss") {
+		return (details?.publicExponent ?? 0n) < 1n << 64n;
+	}
+	return (
+		key.asymmetricKeyType === "ec" &&
+		["prime256v1", "secp384r1", "secp521r1"].includes(details?.namedCurve ?? "")
+	);
+};
+/** The keys signatures were checked under while `run` ran. */
+const checksUnder = (run: () => void): KeyObject[] => {
+	const verify = vi.spyOn(X509Certificate.prototype, "verify");
+	try {
+		run();
+		return verify.mock.calls.map(([key]) => key);
+	} finally {
+		verify.mockRestore();
+	}
+};
+/** How many times a certificate's public key was read while `run` ran. */
+const keyReads = (run: () => void) => {
+	const read = vi.spyOn(X509Certificate.prototype, "publicKey", "get");
+	try {
+		run();
+		return read.mock.calls.length;
+	} finally {
+		read.mockRestore();
+	}
 };
 /** One signed as `cn` by keys whose issuer is named `issuerCn`, as a peer could make them. */
 const signedBy = (cn: string, issuerCn: string, by: Issued, more = {}) =>
@@ -99,6 +139,106 @@ describe("choosing a path", () => {
 		expect(pickOf(pinned, [], [pinned])).toBe("path");
 	});
 
+	it("checks no signature under an RSA key whose public exponent runs past 64 bits: such a sent certificate is no issuer", () => {
+		const trust = anchoring(ordinaryRoot);
+		const checked = checksUnder(() =>
+			expect(chosen(leafUnderN, longExponentChain, trust, 4)).toEqual({ kind: "path" }),
+		);
+		expect(checked.filter((key) => !cheap(key))).toEqual([]);
+	});
+
+	it.each(Object.entries(outOfShape))(
+		"takes no sent certificate with a key of another shape as an issuer, nor checks a signature under it: %s",
+		(_, { issuer, leaf }) => {
+			const trust = anchoring(ordinaryRoot);
+			const checked = checksUnder(() =>
+				expect(chosen(leaf, [issuer], trust, 4)).toEqual({ kind: "path" }),
+			);
+			expect(checked).toEqual([]);
+		},
+	);
+
+	it("still takes a chain sent beside certificates it takes as no issuer", async () => {
+		const root = await issue({ cn: "R", ca: true });
+		const first = await issue({ cn: "I", by: root, ca: true });
+		const leaf = await issue({ cn: "leaf", by: first });
+		const beside = [
+			...Object.values(outOfShape).map((one) => one.issuer),
+			...longExponentChain.slice(0, 4),
+		];
+		expect(pickOf(leaf, [], [root])).toBe("path");
+		const picked = chosen(leaf.der, [...beside, first.der], anchoring(root.der), 4);
+		expect(
+			picked.kind === "chain" && picked.chain.map((der) => new X509Certificate(der).subject),
+		).toEqual(["CN=leaf", "CN=I", "CN=R"]);
+	});
+
+	it("holds what the trust holds to no key shape, an anchor or an intermediate: the caller chose it", () => {
+		expect(chosen(leafUnderN, [], anchoring(under), 4)).toEqual({
+			kind: "chain",
+			chain: [leafUnderN, under],
+		});
+		expect(chosen(leafUnderN, [], underAbove(), 4)).toEqual({
+			kind: "chain",
+			chain: [leafUnderN, under, above],
+		});
+		// A key node cannot read is no issuer, sent or trusted, and refuses no trust.
+		const { issuer, leaf } = outOfShape.unknownKey as { issuer: Uint8Array; leaf: Uint8Array };
+		expect(chosen(leaf, [issuer], anchoring(issuer), 4)).toEqual({ kind: "path" });
+	});
+
+	it("takes a sent copy of a certificate the trust holds as the trust's, held to no key shape, in its place among those sent", () => {
+		expect(chosen(leafUnderN, [under], anchoring(under), 4)).toEqual({
+			kind: "chain",
+			chain: [leafUnderN, under],
+		});
+		expect(chosen(leafUnderN, [under, above], underAbove(), 4)).toEqual({
+			kind: "chain",
+			chain: [leafUnderN, under, above],
+		});
+		// Two anchors over the key that signed the leaf: the one sent comes first, though later in DER order.
+		const [first, later] = [longExponentChain[0], longExponentChain[1]].sort((a, b) =>
+			Buffer.compare(a as Uint8Array, b as Uint8Array),
+		) as [Uint8Array, Uint8Array];
+		expect(chosen(leafUnderN, [later], anchoring(first, later), 4)).toEqual({
+			kind: "chain",
+			chain: [leafUnderN, later],
+		});
+	});
+
+	it("takes a sent issuer under an RSASSA-PSS key, a P-384 key or an RSA exponent of 64 bits, and none under one of 65 bits", async () => {
+		const trust = anchoring(shapeRoot);
+		for (const { issuer, leaf } of [atEdge.rsaPss, atEdge.exponent64]) {
+			expect(chosen(leaf, [issuer], trust, 4)).toEqual({
+				kind: "chain",
+				chain: [leaf, issuer, shapeRoot],
+			});
+		}
+		const { issuer, leaf } = atEdge.exponent65;
+		const checked = checksUnder(() =>
+			expect(chosen(leaf, [issuer], trust, 4)).toEqual({ kind: "path" }),
+		);
+		expect(checked).toEqual([]);
+		const root = await issue({ cn: "R", ca: true });
+		const p384 = await issue({ cn: "N", by: root, ca: true, keys: await ecKeys("P-384") });
+		expect(pickOf(await issue({ cn: "leaf", by: p384 }), [p384], [root])).toBe("leaf > N > R");
+	});
+
+	it("reads each public key once: a certificate sent twice, or held twice, is one, whether node reads its key or not", () => {
+		const trust = anchoring(ordinaryRoot);
+		expect(keyReads(() => chosen(leafUnderN, [under, under.slice()], trust, 4))).toBe(1);
+		const twice = () =>
+			trustOf({ anchors: [under], intermediates: [under.slice()], selfSignedAnchorsOnly: false });
+		expect(keyReads(twice)).toBe(1);
+		const { issuer, leaf } = outOfShape.unknownKey as { issuer: Uint8Array; leaf: Uint8Array };
+		const held = trustOf({
+			anchors: [issuer],
+			intermediates: [issuer],
+			selfSignedAnchorsOnly: false,
+		});
+		expect(keyReads(() => chosen(leaf, [issuer, issuer.slice()], held, 4))).toBe(0);
+	});
+
 	it("refuses, asked for self-signed anchors alone, one that is not", async () => {
 		const root = await issue({ cn: "R", ca: true });
 		const held = await issue({ cn: "I", by: root, ca: true });
@@ -107,6 +247,10 @@ describe("choosing a path", () => {
 		expect(() =>
 			trustOf({ anchors: [new Uint8Array([1, 2])], selfSignedAnchorsOnly: false }),
 		).toThrow(TypeError);
+		// An anchor whose public key node cannot read is not shown self-signed; not asked so, it is no issuer.
+		const { issuer } = outOfShape.unknownKey as { issuer: Uint8Array };
+		expect(() => trustOf({ anchors: [issuer], selfSignedAnchorsOnly: true })).toThrow(TypeError);
+		expect(() => trustOf({ anchors: [issuer], selfSignedAnchorsOnly: false })).not.toThrow();
 	});
 });
 
