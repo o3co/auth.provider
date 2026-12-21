@@ -418,14 +418,29 @@ describe("the upstream logout route", () => {
 		}
 	});
 
-	it("drops the return quietly when the client cannot be read, and still logs out", async () => {
+	it("drops the return and the hint quietly when the client cannot be read, and still logs out", async () => {
 		const h = await linked({ offered: ending }, { idToken: "id-1" });
 		const { token } = await h.issue(h.session, unreadable);
-		const out = await h.logout(token, { post_logout_redirect_uri: back });
+		const out = await h.logout(token, { post_logout_redirect_uri: back, state: "s1" });
 		expect(out.status).toBe(303);
 		expect(Object.fromEntries(new URL(String(out.headers.location)).searchParams)).toEqual({
-			idTokenHint: "id-1",
+			state: "s1",
 		});
+		expect((await h.ask(h.token)).status).toBe(404);
+	});
+
+	it("sends a client that receives no upstream token to the upstream without the hint, and still forgets the IdP's tokens", async () => {
+		const h = await linked({ offered: ending }, { idToken: "id-1" });
+		const { token } = await h.issue(h.session, "plain");
+		expect((await h.ask(token)).status).toBe(403);
+		const out = await h.logout(token, { state: "s1" });
+		expect(out.status).toBe(303);
+		expect(Object.fromEntries(new URL(String(out.headers.location)).searchParams)).toEqual({
+			state: "s1",
+		});
+		expect(
+			h.events.map((e) => [e.kind, e.attributes?.client, e.attributes?.redirected]),
+		).toContainEqual(["federation.logout.succeeded", "plain", "true"]);
 		expect((await h.ask(h.token)).status).toBe(404);
 	});
 

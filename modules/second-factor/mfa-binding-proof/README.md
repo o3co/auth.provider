@@ -9,7 +9,7 @@
 ## Offers
 - Extension point `bindingProofs`, keyed by name: `available` (subject, where it was asked from), `send` (subject, latest end, where from → as a kind's challenge), `check` (subject, what was kept, proof).
 - `bindingProof`: `asks` (proof / nothing, sending nothing); `challenge` (sent with the proof's name, what to show and the challenge sealed / none / limited / refused with the name); `prove` (proof, sealed challenge, the transaction and kind it is for → a pass sealed to the subject / none).
-- Contribution to `mfa-extensions`' `firstBindingGates`, asked by `mfa`: a first counting factor begins only with the subject's pass, when a proof is asked.
+- Contribution to `mfa-extensions`' `firstBindingGates`, asked by `mfa`: a first counting factor begins only with the subject's pass, when a proof is asked. Its `mayAsk` says whether a proof may be asked of anyone: not under `never`, nor with none composed; read of the deployment, never a subject, since a proof's address may need the session.
 - Operator section `mfa-binding-proof`: `mode` (`never`, `when-available` by default, or `always`); its keys are in the configuration reference.
 
 ## Invariants

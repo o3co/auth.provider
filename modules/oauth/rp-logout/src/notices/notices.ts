@@ -1,8 +1,16 @@
 import { type Client, clients } from "@mod/clients";
 import { issuer } from "@mod/issuer";
-import { type BuildContext, type Clock, type Log, type Random, Unavailable } from "@mod/kernel";
+import {
+	type BuildContext,
+	type Clock,
+	isUnavailable,
+	type Log,
+	type Random,
+	Unavailable,
+} from "@mod/kernel";
 import { type Keys, keys } from "@mod/keys";
-import { DestinationRefused, type Outbound, outbound } from "@mod/outbound";
+import { DestinationRefused, isOutboundUnavailable, type Outbound, outbound } from "@mod/outbound";
+import { type RateLimit, rateLimit } from "@mod/rate-limit";
 import type { Session } from "@mod/session";
 import { z } from "zod";
 import { registration } from "../registration/registration.ts";
@@ -43,6 +51,10 @@ export interface NoticeParts {
 	readonly notifyMs: number;
 	/** How long a notice whose try failed waits before it is tried again. */
 	readonly retryMs: number;
+	/** Where each client's notices kept to wait are counted, in a window of `notifyMs`. */
+	readonly shares: Pick<RateLimit, "hit">;
+	/** How many of one client's notices may be kept to wait in that window. */
+	readonly share: number;
 }
 
 /** OpenID Connect Back-Channel Logout 1.0 §2.4: the event a logout token carries. */
@@ -53,6 +65,11 @@ const tokenSeconds = 300;
 const delivered = (status: number) => status >= 200 && status < 300;
 /** A client that is busy or down may take it later; any other answer, §2.8's `400` among them, is final. */
 const mayRetry = (status: number) => status === 408 || status === 429 || status >= 500;
+/** The client's own answer asking to be tried again. */
+class AskedAgain extends Unavailable {}
+/** Whether a try failed on the client's side: its own answer, or no answer from it but for outbound's own load. */
+const clientsOwn = (error: unknown) =>
+	error instanceof AskedAgain || (isOutboundUnavailable(error) && error.failure !== "busy");
 
 /** A notice's fields, or none when it does not read as one. */
 const fieldsOf = (notice: string): Fields | undefined => {
@@ -107,7 +124,7 @@ export function noticesOver(p: NoticeParts) {
 			return done();
 		}
 		if (delivered(answer)) return done();
-		if (mayRetry(answer)) throw new Unavailable("rp-logout");
+		if (mayRetry(answer)) throw new AskedAgain("rp-logout");
 		p.log.warn("rp-logout.backchannel_rejected", { client, status: String(answer) });
 		return done();
 	};
@@ -145,11 +162,27 @@ export function noticesOver(p: NoticeParts) {
 		try {
 			await attempt(fields, done);
 		} catch (error) {
-			// Where the store cannot keep the wait either, the notice stays as it was, tried at the next sweep.
+			// A failure on this side, or where the store cannot keep the wait, leaves the notice as it was,
+			// uncounted, tried at the next sweep.
+			if (!clientsOwn(error)) throw error;
 			const next = await later(notice, fields).catch(() => undefined);
-			if (next !== undefined) kept?.add(next);
+			if (next === undefined) throw error;
+			kept?.add(next);
+			if (fields.after === undefined && (await overShare(fields.client))) {
+				p.log.warn("rp-logout.notice_over_share", { client: fields.client });
+				return p.pending.done(next);
+			}
 			throw error;
 		}
+	};
+	/** Whether a notice kept at its client's first failure is past the client's share; one that cannot be counted is not. */
+	const overShare = async (client: string): Promise<boolean> => {
+		const window = { limit: p.share, ms: p.notifyMs };
+		const counted = await p.shares.hit("rp-logout.waiting", client, window).catch((why) => {
+			if (isUnavailable(why)) return undefined;
+			throw why;
+		});
+		return counted?.kind === "limited";
 	};
 	return {
 		/** Keeps a notice for each client the session holds; answers the notices once all are kept. */
@@ -187,6 +220,7 @@ export const noticesTakes = [
 	issuer,
 	pendingNotices,
 	sessionClients,
+	rateLimit,
 ] as const;
 
 /** The notices, from the composition's contracts. */
@@ -204,5 +238,7 @@ export async function noticesFrom(c: BuildContext<Settings>): Promise<Notices> {
 		notifyMs: c.section["notify-within"] * 1000,
 		// At least a sweep apart, so the sweep after a failure never tries it again at once.
 		retryMs: c.section["sweep-interval"] * 1000,
+		shares: await c.get(rateLimit),
+		share: c.section["notices-per-client"],
 	});
 }

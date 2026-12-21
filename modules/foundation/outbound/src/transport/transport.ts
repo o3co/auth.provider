@@ -8,7 +8,8 @@ import {
 import { Agent as TlsAgent, request as tlsRequest } from "node:https";
 import type { LookupFunction, Socket } from "node:net";
 import { isIP, connect as plainConnect } from "node:net";
-import { connect as tlsConnect } from "node:tls";
+import { Duplex } from "node:stream";
+import { type TLSSocket, connect as tlsConnect } from "node:tls";
 import { type Admitted, DestinationRefused, type Limits, type Policy } from "@mod/outbound-policy";
 import {
 	isOutboundUnavailable,
@@ -16,8 +17,8 @@ import {
 	type OutboundRequest,
 	type OutboundResponse,
 	OutboundUnavailable,
-} from "./contract.ts";
-import { noteHandshake, type Tls, tlsOf } from "./tls/tls.ts";
+} from "../contract.ts";
+import { noteHandshake, type Tls, tlsOf } from "../tls/tls.ts";
 
 const unbracketed = (host: string) => host.replace(/^\[(.*)\]$/, "$1");
 
@@ -165,6 +166,21 @@ async function tunnel(route: Route, admitted: Admitted, signal: AbortSignal) {
 	});
 }
 
+/** What `Duplex.from` joins: node takes a pair of its own streams too, though its types name web streams alone. */
+type Pair = Parameters<typeof Duplex.from>[0];
+
+/** A TLS connection on a stream of its own, as node refuses a request an open connection with bytes unread, TLS's own records too; its errors heard to its end, it is let go once written, as node's socket is. */
+function handed(socket: TLSSocket): Duplex {
+	const stream = Duplex.from({ readable: socket, writable: socket } as unknown as Pair);
+	stream.on("error", () => {});
+	const destroySoon = () => {
+		if (stream.writable) stream.end();
+		if (stream.writableFinished) stream.destroy();
+		else stream.once("finish", () => stream.destroy());
+	};
+	return Object.assign(stream, { destroySoon });
+}
+
 /** How a request reaches its destination, and what to let go if it is never made. */
 interface Way {
 	readonly carry: { readonly agent: PlainAgent };
@@ -185,12 +201,14 @@ async function viaProxy(
 	const socket = await tunnel(route, admitted, signal);
 	const agent = new TlsAgent({ keepAlive: false });
 	agent.createConnection = () =>
-		tlsConnect({
-			socket,
-			host: admitted.host,
-			...(literal ? {} : { servername: admitted.host }),
-			...tlsOf(tls),
-		});
+		handed(
+			tlsConnect({
+				socket,
+				host: admitted.host,
+				...(literal ? {} : { servername: admitted.host }),
+				...tlsOf(tls),
+			}),
+		);
 	return { carry: { agent }, release: () => socket.destroy() };
 }
 

@@ -4,7 +4,6 @@ import {
 	type Grant,
 	type Intent,
 	permits,
-	retentionMs,
 	returnsTo,
 	scopeTokens,
 	within,
@@ -145,7 +144,9 @@ export function lodgingWith({
 			rotations: { from: now, count: 0 },
 		};
 		const connectMs = settings["connect-lifetime"] * 1000;
-		await p.grants.create(grant.id, records.stored(grant), connectMs + retentionMs);
+		// Kept its connection time and as long again, for a callback still at the upstream and a status
+		// asked after the browser's return; a connection keeps it longer (the callback's rewrite).
+		await p.grants.create(grant.id, records.stored(grant), 2 * connectMs);
 		await p.listed(grant, connectMs);
 		// Past the pair's cap, the intents that end first are pushed out, and end.
 		const { pushedOut } = await p.pending.add(`${client.id}\n${subject}`, grant.id, connectMs);

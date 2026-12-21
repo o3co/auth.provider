@@ -19,6 +19,7 @@ function parts() {
 		transactions: {} as never,
 		audit: { record: () => {} },
 		policy: {} as never,
+		binding: {} as never,
 		resume: async (_request, _t, _proved, made) => {
 			if (made) seen.push(await made());
 			return jsonAnswer(200, {});
@@ -68,6 +69,7 @@ function opening(closes: () => Promise<void> = async () => {}) {
 		transactions: {} as never,
 		audit: { record: () => {} },
 		policy: {} as never,
+		binding: {} as never,
 		resume,
 	});
 	return { built, closed };
