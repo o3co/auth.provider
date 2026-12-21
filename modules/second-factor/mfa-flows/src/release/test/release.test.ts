@@ -1,7 +1,8 @@
 import type { AuditEvent } from "@mod/audit";
 import { testRequest } from "@mod/http/testing";
-import { isUnavailable, Unavailable } from "@mod/kernel";
+import { defineModule, isUnavailable, Unavailable } from "@mod/kernel";
 import { recordingLog } from "@mod/kernel/testing";
+import { bindingProofs } from "@mod/mfa-binding-proof";
 import type { LockoutPolicy, Released, ReleaseTerms, Standing } from "@mod/rate-limit";
 import type { Answer, AuthContext, Entry } from "@mod/session";
 import { longestRecentMs } from "@mod/session";
@@ -12,6 +13,15 @@ import type { PermitResult, PermitState } from "../../permits/permits.ts";
 import { releaseOver } from "../release.ts";
 
 const policy = {} as LockoutPolicy;
+/** A binding proof asked of every subject, so a first binding stands behind it. */
+const askedProof = defineModule({ name: "asked-proof", replicaSafe: true, takes: [] }, (m) => [
+	m.contribute(bindingProofs).by(() => ({
+		name: "asked",
+		available: async () => true,
+		send: async () => ({ kind: "sent" as const, show: {}, kept: "k" }),
+		check: async (_subject: string, kept: string, proof: string) => proof === kept,
+	})),
+]);
 const margin = 300_000;
 const at = 1_800_000_000_000;
 const context: AuthContext = { subject: "ann", amr: ["pwd", "mfa"], authenticatedAt: at };
@@ -308,6 +318,14 @@ describe("a user's own release of the second-factor lockout", () => {
 				error_description: "Verify a recovery code or a passkey first, then release",
 			},
 		]);
+	});
+
+	it("is served, holding a recent sign-in whose subject holds no counting factor where a binding proof may be asked", async () => {
+		const s = await serve({}, [askedProof]);
+		await s.signIn("cy");
+		const held = await s.call("POST", "/session/mfa/lock/release");
+		// mfa-entry's answer alone: no transaction, as no login is held.
+		expect([held.status, held.body]).toEqual([403, { error: "mfa_enrollment_required" }]);
 	});
 
 	it("releases the real lockout for a session a recovery code let in, once, answering the same again", async () => {
