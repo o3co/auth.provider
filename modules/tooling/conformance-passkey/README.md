@@ -24,7 +24,8 @@
 - The legacy set-up, and the needs the legacy system cannot provide, live only in `src/legacy.ts`.
 - A pattern's app with a user ledger and verified-email leaves out a scene of passkey login at the token endpoint: no source can vouch for the subject's email.
 - A pattern's app that does not compose `login-passkey` leaves out the scenes of the session login; the legacy target cannot hold them (`passkey-session-login`).
+- On a pattern's app, every set-up takes the second-factor area's sections that ask no proof before a first binding (`bindingProofUnasked`): the scenes register from a session signed in by password alone, which holds only where no such proof may be asked, as in the area's own run. No conformance scene shows the hold on the passkey routes; it is `passkey-registration`'s tests'.
 - Touches only the HTTP interface and boot refusals: an operator's reset and the backfill are their packages' tests'.
 
 ## Depends on
-- `conformance`, `conformance-legacy`, `conformance-oauth`, `ledger-fakes` (the fake passkey witness ledger); in tests, `conformance-code`, `conformance-identity`, `conformance-keys` and `conformance-second-factor` (their areas, with `conformance-code`'s scene builder and `conformance-second-factor`'s test tools), and `webauthn`, for its software authenticator
+- `conformance`, `conformance-legacy`, `conformance-oauth`, `conformance-second-factor` (the sections that ask no binding proof), `ledger-fakes` (the fake passkey witness ledger); in tests, `conformance-code`, `conformance-identity` and `conformance-keys` (their areas, with `conformance-code`'s scene builder), `conformance-second-factor`'s area and test tools, and `webauthn`, for its software authenticator
