@@ -1227,6 +1227,7 @@ describe("a gate contributed before a first counting factor", () => {
 	const asked: unknown[] = [];
 	const gate = defineModule({ name: "gate", replicaSafe: false, takes: [] }, (m) => [
 		m.contribute(firstBindingGates).by(() => ({
+			mayAsk: () => true,
 			admits: async (ask) => {
 				asked.push(ask);
 				// Only `true` admits: a truthy answer of another type, whatever the type says, does not.
@@ -1277,7 +1278,10 @@ describe("the extension points mfa-extensions offers", () => {
 
 	it("asks a gate contributed through mfa-extensions before a first binding, and a kind through it", async () => {
 		const gate = defineModule({ name: "gate-by-extensions", replicaSafe: true, takes: [] }, (m) => [
-			m.contribute(extensions.firstBindingGates).by(() => ({ admits: async () => false })),
+			m.contribute(extensions.firstBindingGates).by(() => ({
+				admits: async () => false,
+				mayAsk: () => true,
+			})),
 		]);
 		const { decided } = await serve({}, { extra: [gate] });
 		expect(await decided.begin("zed", "code")).toEqual({ kind: "binding-proof-required" });
