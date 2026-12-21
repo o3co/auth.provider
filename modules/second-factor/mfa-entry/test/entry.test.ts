@@ -316,10 +316,14 @@ describe("changing credentials while the subject holds no counting factor", () =
 	});
 
 	it("holds a recent sign-in alone where a gate's mayAsk answers anything but false, or the gate offers none, and warns where nothing lifts it", async () => {
-		// Past the type: a gate whose answer is not a boolean, and one offering no mayAsk at all.
-		const unsure = gate("answers-nothing", (() => undefined) as unknown as () => boolean);
+		// Past the type: gates whose answer is not a boolean, loosely equal to false or not, and one offering no mayAsk at all.
+		const answering = (name: string, said: unknown) =>
+			gate(name, (() => said) as unknown as () => boolean);
+		const unsure = answering("answers-nothing", undefined);
 		for (const gates of [
 			[unsure],
+			[answering("answers-zero", 0)],
+			[answering("answers-empty", "")],
 			[gate("offers-none")],
 			[gate("never-asks", () => false), unsure],
 		]) {
