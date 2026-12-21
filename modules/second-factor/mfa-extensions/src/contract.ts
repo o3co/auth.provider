@@ -91,7 +91,7 @@ export interface FirstBindingGate {
 	admits(ask: FirstBindingAsk): Promise<boolean>;
 	/**
 	 * Whether the gate may ask a proof of some subject in this deployment, read with no subject: what a
-	 * judgement that sees no subject's address goes by. Absent, it never asks.
+	 * judgement that sees no subject's address goes by. Absent, such a judgement reads it as never asking.
 	 */
 	readonly mayAsk?: () => boolean;
 }
