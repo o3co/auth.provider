@@ -79,7 +79,9 @@ export default defineModule(
 			}
 			const rule = bindingRule(decided, c.late(sessions));
 			const gates = await c.collect(firstBindingGates);
-			// Warned, not refused, as refusing would stop deployments that run and push them to asking no proof.
+			// Reached under optional alone, required being refused above. Nothing lifts the hold here until a proof
+			// given in the session admits credentials; warned, not refused, as refusing would stop deployments that run
+			// and push them to asking no proof.
 			if (!lifting && mayAskAny(gates)) {
 				c.log.warn("mfa-entry.no_first_binding", {
 					reason:
