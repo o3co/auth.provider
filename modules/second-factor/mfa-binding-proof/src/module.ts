@@ -105,14 +105,19 @@ export default defineModule(
 			// mfa collects this gate in every assembly, while the proof's provider is taken by enrolment alone.
 			if (p.mode === "never") {
 				c.log.warn("mfa-binding-proof.never_asked", {
-					reason: "a first counting factor binds with no binding proof asked",
+					reason:
+						"a first counting factor, passkey or IdP link is added with no binding proof asked",
 				});
 			} else if (p.mode === "when-available" && p.proofs.length === 0) {
 				c.log.warn("mfa-binding-proof.none_available", {
-					reason: "no binding proof is composed, so a first counting factor binds with none asked",
+					reason:
+						"no binding proof is composed, so a first counting factor, passkey or IdP link is added with none asked",
 				});
 			}
+			// Of the deployment, never of a subject: the address a proof goes to may need the session to tell.
+			const mayAsk = p.mode !== "never" && p.proofs.length > 0;
 			return {
+				mayAsk: () => mayAsk,
 				admits: async ({ subject, kind, transaction, passed, from }) => {
 					if (!(await p.proofFor(subject, from))) return true;
 					if (passed === undefined) return false;
