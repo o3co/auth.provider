@@ -1,11 +1,20 @@
 import { expect, it } from "vitest";
 import { harness } from "../../../test/harness.ts";
 
-it("keeps a grant's record retention past the point it can no longer be used, one never connected included", async () => {
+it("keeps a grant never connected its connection time and as long again, whatever retention says", async () => {
 	const h = await harness({ settings: { retention: "1d" } });
 	const id = String((await h.lodge()).json?.grant_id);
-	h.advance(600_000 + 86_400_000 - 1);
+	h.advance(1_200_000 - 1);
 	expect(h.stores.peek(id)).toMatchObject({ status: "pending" });
+	h.advance(1);
+	expect(h.stores.peek(id)).toBeUndefined();
+});
+
+it("keeps a connected grant's record retention past its end", async () => {
+	const h = await harness({ settings: { retention: "1d", "default-lifetime": "1h" } });
+	const { id } = await h.connected();
+	h.advance(3_600_000 + 86_400_000 - 1);
+	expect(h.stores.peek(id)).toBeDefined();
 	h.advance(1);
 	expect(h.stores.peek(id)).toBeUndefined();
 });
