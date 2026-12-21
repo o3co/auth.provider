@@ -75,7 +75,7 @@ it("refuses an enrollment without a session, or naming a transaction that is no 
 	expect([none.status, none.body]).toEqual([401, { error: "login_required" }]);
 });
 
-it("goes on with a session's enrollment only while the session may change credentials", async () => {
+it("asks a step-up of a session going on with its enrollment once its sign-in is no longer recent", async () => {
 	const s = await serve();
 	await s.signIn("bea");
 	const begun = await s.call("POST", "/session/mfa/enrollment", { kind: "code" });
