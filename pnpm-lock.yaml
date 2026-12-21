@@ -4995,6 +4995,9 @@ importers:
       '@mod/conformance-oauth':
         specifier: workspace:*
         version: link:../conformance-oauth
+      '@mod/conformance-second-factor':
+        specifier: workspace:*
+        version: link:../conformance-second-factor
       '@mod/ledger-fakes':
         specifier: workspace:*
         version: link:../ledger-fakes
@@ -5011,9 +5014,6 @@ importers:
       '@mod/conformance-keys':
         specifier: workspace:*
         version: link:../conformance-keys
-      '@mod/conformance-second-factor':
-        specifier: workspace:*
-        version: link:../conformance-second-factor
       '@mod/spec-checklist':
         specifier: workspace:*
         version: link:../spec-checklist

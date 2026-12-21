@@ -1,4 +1,5 @@
-import { type NewPart, onNew } from "@mod/conformance";
+import { type NewPart, onNew, type PatternPart } from "@mod/conformance";
+import { bindingProofUnasked } from "@mod/conformance-second-factor";
 import { type PasskeyPart, passkeyArea } from "./area.ts";
 import { witnessLedger } from "./ledger.ts";
 
@@ -62,13 +63,19 @@ const noSessionLogin = "a passkey login into a browser session, which the app do
 const unvouched =
 	"a grant without a session on an app with a user ledger and verified-email: no source can vouch for the subject's email";
 
-onNew(passkeyArea, setUp, (part, _, modules) => {
+export function onPattern(part: PasskeyPart, _: unknown, modules: readonly string[]): PatternPart {
 	if (part.login && ["@mod/users-http", "@mod/verified-email"].every((m) => modules.includes(m))) {
 		return { leaveOut: unvouched };
 	}
 	if (part.session && !modules.includes("@mod/login-passkey")) return { leaveOut: noSessionLogin };
+	const own = setUp(part);
+	// The scenes register from a session signed in by password alone, which holds only where no
+	// proof may be asked before a first binding, as in the area's own run: the second-factor area
+	// gives the sections for that.
+	const set = { ...own, config: { ...own.config, ...bindingProofUnasked(modules) } };
 	// An app keeping passkeys' witness at a ledger asks it at each registration: a fake ledger keeps it.
-	if (!modules.includes("@mod/passkey-witness-http")) return setUp(part);
-	const set = setUp(part);
+	if (!modules.includes("@mod/passkey-witness-http")) return set;
 	return { ...set, whole: [...(set.whole ?? []), "passkey-witness-http"], party: witnessLedger };
-});
+}
+
+onNew(passkeyArea, setUp, onPattern);
