@@ -126,9 +126,9 @@ export async function keep(
 }
 
 /**
- * Moves a 0.19 notice to a body and an entry, then done: its wait on the entry, or `after` where a
- * failed try gives a new one. One past its time or unreadable is done and logged, as the worker drops
- * one; one whose subject is erased is done, nothing kept, logged naming no subject.
+ * Moves a 0.19 notice to a body and an entry, then done, answering the entry: its wait on the entry,
+ * or `after` where a failed try gives a new one. One past its time or unreadable is done and logged,
+ * as the worker drops one; one whose subject is erased is done, nothing kept, logged naming no subject.
  */
 export async function move(
 	stores: {
@@ -140,7 +140,7 @@ export async function move(
 	log: Log,
 	now: number,
 	after?: number,
-): Promise<"moved" | "dropped" | "withheld"> {
+): Promise<{ readonly entry: string } | "dropped" | "withheld"> {
 	const fields = pendingOf(notice);
 	if (!fields || now > fields.until) {
 		if (fields) log.warn("rp-logout.notice_expired", { client: fields.client });
@@ -153,5 +153,5 @@ export async function move(
 	if (kept === "erased")
 		log.warn("rp-logout.notice_unkept", { client: fields.client, told: "false" });
 	await stores.pending.done(notice);
-	return kept === "erased" ? "withheld" : "moved";
+	return kept === "erased" ? "withheld" : kept;
 }

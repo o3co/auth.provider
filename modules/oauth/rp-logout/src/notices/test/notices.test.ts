@@ -262,7 +262,7 @@ it("moves both strings v0.19.1 keeps for one notice, made and tried again, to on
 		'{"client":"app","session":"s-9","subject":"alice","until":1800086400000,"jti":"j-9","after":1800000060000}';
 	const stores = { bodies: t.bodies, queue: t.queue, pending: t.pending };
 	for (const notice of [made, later]) {
-		expect(await move(stores, notice, t.log.log, t.now())).toBe("moved");
+		expect(await move(stores, notice, t.log.log, t.now())).toHaveProperty("entry");
 	}
 	t.advance(retryMs);
 	await t.notices.sweep();
