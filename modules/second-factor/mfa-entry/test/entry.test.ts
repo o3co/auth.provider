@@ -15,6 +15,7 @@ import { quietRuntime, recordingLog, takesUnused } from "@mod/kernel/testing";
 import { type Enforcer, enforcers } from "@mod/mfa";
 import {
 	type FactorKind,
+	type FirstBindingGate,
 	factorKinds,
 	firstBindingGates,
 	secondFactorAmr,
@@ -256,13 +257,14 @@ it("offers a session's entry to bind a factor by the credentials rule: a recent 
 });
 
 describe("changing credentials while the subject holds no counting factor", () => {
-	/** A first-binding gate saying whether it may ask a proof; one built with nothing says nothing. */
+	/** A first-binding gate saying whether it may ask a proof; one built with nothing offers no `mayAsk`, past its type. */
 	const gate = (name: string, mayAsk?: () => boolean) =>
 		defineModule({ name, replicaSafe: true, takes: [] }, (m) => [
-			m.contribute(firstBindingGates).by(() => ({
-				admits: async () => true,
-				...(mayAsk ? { mayAsk } : {}),
-			})),
+			m
+				.contribute(firstBindingGates)
+				.by(
+					() => ({ admits: async () => true, ...(mayAsk ? { mayAsk } : {}) }) as FirstBindingGate,
+				),
 		]);
 	const enrol = { kind: "short", requirement: "mfa", answer: { error: "mfa_enrollment_required" } };
 
