@@ -17,6 +17,7 @@
 ## Offers
 - Area `second-factor` (`secondFactorArea`) and the shape of its parts
 - Location of the raise page (`stepUpPage`)
+- The sections under which a pattern's app asks no proof before a first binding (`bindingProofUnasked`, from the modules it composes; none where it composes no `mfa-binding-proof`), for another area's scenes that sign in by password alone: a value `mfa-binding-proof` warns of at every start (`mfa-binding-proof.never_asked`)
 - Test tools (`./testing`): TOTP codes (`totp`), a browser that keeps cookies and posts a form or JSON (`browser`, with the answer's headers, where a scene reads them), and the acr value a second factor satisfies (`secondFactorAcr`)
   - `running`, an interface that starts a scene, enrols a user and reads the audit events the target sends; `beginBinding`, which begins a binding and, where the target asks a binding proof, sends the code mailed to the user; `letInByRecovery`, which passes login with a recovery code; `stepUp`, which raises with TOTP
   - The scenes' `issuer`, the one `password` they give their users, and `sessionCookie` (the session cookie a browser's jar holds)
