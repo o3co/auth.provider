@@ -6,7 +6,8 @@ let taken;
 let stream;
 const say = (message, sent) => {
 	try {
-		process.send?.(message, sent);
+		// A refused send is the parent gone, as its disconnect is.
+		process.send?.(message, (error) => (error ? process.exit(0) : sent?.()));
 	} catch {
 		process.exit(0);
 	}
