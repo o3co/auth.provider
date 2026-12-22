@@ -19,6 +19,7 @@ import {
 	OutboundUnavailable,
 } from "../contract.ts";
 import { noteHandshake, type Tls, tlsOf } from "../tls/tls.ts";
+import { HelperNotStarted, type TlsProcesses } from "../tls-process/contract.ts";
 
 const unbracketed = (host: string) => host.replace(/^\[(.*)\]$/, "$1");
 
@@ -70,6 +71,8 @@ const unavailable = (failure: OutboundFailure) => new OutboundUnavailable(failur
 const failedAs = (error: unknown, signal: AbortSignal) => {
 	if (isOutboundUnavailable(error)) return error;
 	if (signal.aborted) return unavailable("timeout");
+	// The destination was not asked, so nothing is known of it.
+	if (error instanceof HelperNotStarted) return unavailable("busy");
 	const code = (error as { code?: unknown } | undefined)?.code;
 	return noteHandshake(
 		unavailable(code === "HPE_HEADER_OVERFLOW" ? "too-large" : "unreachable"),
@@ -187,6 +190,50 @@ interface Way {
 	readonly release: () => void;
 }
 
+/** A destination's address, which TLS takes without a server name, or its name. */
+const tlsPeer = (admitted: Admitted, literal: boolean) => ({
+	host: admitted.host,
+	...(literal ? {} : { servername: admitted.host }),
+});
+
+/** Over a connected socket, a one-off agent whose TLS connection is made in a process of its own; unavailable at once where none is free. */
+function apart(
+	socket: Socket,
+	helpers: TlsProcesses,
+	peer: ReturnType<typeof tlsPeer>,
+	tls: Tls,
+): Way {
+	const agent = new TlsAgent({ keepAlive: false });
+	agent.createConnection = () => {
+		const stream = helpers.over(socket, { ...peer, options: tlsOf(tls) });
+		if (stream === undefined) throw unavailable("busy");
+		return stream;
+	};
+	return { carry: { agent }, release: () => socket.destroy() };
+}
+
+/** A connected socket to an address, none of its bytes read here. */
+const connected = (at: { host: string; port: number }, signal: AbortSignal) =>
+	new Promise<Socket>((opened, failed) => {
+		if (signal.aborted) return failed(unavailable("timeout"));
+		const socket = plainConnect(at);
+		socket.pause();
+		const late = () => socket.destroy(unavailable("timeout"));
+		signal.addEventListener("abort", late);
+		const refused = (error: unknown) => {
+			signal.removeEventListener("abort", late);
+			failed(failedAs(error, signal));
+		};
+		socket.once("error", refused);
+		socket.once("connect", () => {
+			signal.removeEventListener("abort", late);
+			socket.off("error", refused);
+			// Its errors until it is handed over are told as the connection is made over it.
+			socket.on("error", () => {});
+			opened(socket);
+		});
+	});
+
 /** Through the proxy's tunnel, on a one-off agent whose TLS checks the destination's certificate; only an address in the URL is checked here, a name's are the proxy's. */
 async function viaProxy(
 	route: Route,
@@ -194,21 +241,16 @@ async function viaProxy(
 	policy: Pick<Policy, "admitAddresses">,
 	signal: AbortSignal,
 	tls: Tls,
+	helpers: TlsProcesses | undefined,
 ): Promise<Way> {
 	const written = writtenAddress(admitted);
 	const literal = written !== undefined;
 	if (written !== undefined) policy.admitAddresses([written], admitted);
 	const socket = await tunnel(route, admitted, signal);
+	const peer = tlsPeer(admitted, literal);
+	if (helpers !== undefined) return apart(socket, helpers, peer, tls);
 	const agent = new TlsAgent({ keepAlive: false });
-	agent.createConnection = () =>
-		handed(
-			tlsConnect({
-				socket,
-				host: admitted.host,
-				...(literal ? {} : { servername: admitted.host }),
-				...tlsOf(tls),
-			}),
-		);
+	agent.createConnection = () => handed(tlsConnect({ socket, ...peer, ...tlsOf(tls) }));
 	return { carry: { agent }, release: () => socket.destroy() };
 }
 
@@ -219,6 +261,7 @@ async function atCheckedAddress(
 	policy: Pick<Policy, "admitAddresses">,
 	signal: AbortSignal,
 	tls: Tls,
+	helpers: TlsProcesses | undefined,
 ): Promise<Way> {
 	const checked = policy.admitAddresses(await addressesOf(admitted, resolve, signal), admitted);
 	const [address = ""] = checked;
@@ -228,14 +271,10 @@ async function atCheckedAddress(
 		agent.createConnection = () => plainConnect(at);
 		return { carry: { agent }, release: () => {} };
 	}
-	const literal = isIP(admitted.host) !== 0;
+	const peer = tlsPeer(admitted, isIP(admitted.host) !== 0);
+	if (helpers !== undefined) return apart(await connected(at, signal), helpers, peer, tls);
 	const agent = new TlsAgent({ keepAlive: false });
-	agent.createConnection = () =>
-		tlsConnect({
-			...at,
-			...(literal ? {} : { servername: admitted.host }),
-			...tlsOf(tls),
-		});
+	agent.createConnection = () => tlsConnect({ ...peer, ...at, ...tlsOf(tls) });
 	return { carry: { agent }, release: () => {} };
 }
 
@@ -249,12 +288,14 @@ export async function send(
 	route: Route | undefined,
 	tls: Tls,
 	deadlineOf: (ms: number) => AbortSignal = AbortSignal.timeout,
+	/** Where the destination's TLS is made, in a process apart; in this one where none is given. */
+	helpers?: TlsProcesses,
 ): Promise<OutboundResponse> {
 	const signal = deadlineOf(limits.timeoutMs);
 	const proxied = route !== undefined && !admitted.plain && !route.direct(admitted.host);
 	const way = proxied
-		? await viaProxy(route, admitted, policy, signal, tls)
-		: await atCheckedAddress(admitted, resolve, policy, signal, tls);
+		? await viaProxy(route, admitted, policy, signal, tls, helpers)
+		: await atCheckedAddress(admitted, resolve, policy, signal, tls, helpers);
 	const answer = await new Promise<IncomingMessage>((answered, failed) => {
 		let outgoing: ClientRequest;
 		try {

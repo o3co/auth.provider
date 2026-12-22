@@ -1,0 +1,28 @@
+# tls-process
+
+Internal module of `outbound`: a TLS connection made in a helper process of its own, ended with it, so what a peer sends in it is never this process's to work through.
+
+## Responsibilities
+- Starts one helper process per connection, hands it the connected socket, and carries the connection's plaintext as a stream.
+- Ends the helper with the stream, and holds its place until its confirmed end.
+
+## Not here
+- Which connections are made here, connecting, the proxy's tunnel, HTTP and the deadline: `transport`'s. How many at once, and when to stop: the package's. The options a connection is held to: `tls`.
+
+## Offers
+- `tlsProcesses` (`size`, the helpers at once): `over(socket, peer)`, a stream of the plaintext, or none, the socket destroyed, where no place is free or it is stopped; `starts`, whether a helper starts, told by starting one and ending it; `stop`.
+- `Peer` (`host`, `servername`, `options` as `tls` gives them). `HelperNotStarted`: the stream's error where no process started, so nothing was asked of the peer.
+
+## Invariants
+- The helper is `helper.mjs`, started by `process.ts` in the form guard holds it to: this node, a 16 MiB heap, none of the parent's environment but `OPENSSL_CONF`, no standard input or output. It imports node's TLS `connect` alone, and ends itself once its parent's channel is gone. Node's own flags are not carried to it.
+- There is no fallback: a connection given here is never made in this process, whatever fails.
+- The peer's bytes are read by the helper alone: it is told to open the connection by a message after the socket's own, which node sends once this process's copy of the socket is closed.
+- The options go as data, the floor's keys among them; the authorities are those this process trusts (`tls.getCACertificates`, so `NODE_EXTRA_CA_CERTS` too), unless the options name them.
+- Destroying the stream kills the helper (`SIGKILL`), whatever it is doing; a connection both sides ended, `destroySoon` and a failure do too. Its place is given back once its end is seen, or no process ever started.
+- A failure of the connection is the stream's error, with node's code and message; a helper gone before the peer's end is `ECONNRESET`, or `HelperNotStarted` before it was ready.
+- One chunk at a time is on its way from the helper, so its heap never fills with an answer. No credential reaches it but in the request's own bytes.
+- `stop` kills every helper, waits until each is seen to end, and none is started after.
+- Provisional: it goes once node bounds what a TLS handshake may cost.
+
+## Depends on
+- `tls` (the options' type); node's `child_process` (`fork` alone, in `process.ts`), `tls` (`connect` alone, in the helper; `getCACertificates`), `net` (the socket's type), `stream` and `path`
