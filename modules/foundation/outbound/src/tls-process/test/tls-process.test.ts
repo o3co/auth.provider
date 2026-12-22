@@ -8,7 +8,7 @@ import { testTlsOptions } from "@mod/tls-options/testing";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { authority, destination } from "../../../test/fixtures/certificates.ts";
 import { tlsOf } from "../../tls/tls.ts";
-import { HelperNotStarted, type StartTlsHelper, tlsProcesses } from "../contract.ts";
+import { HelperGone, type StartTlsHelper, tlsProcesses } from "../contract.ts";
 import { startTlsHelper } from "../process.ts";
 
 const untrusting = {
@@ -35,8 +35,8 @@ afterAll(() => server.close());
 
 /** The helpers a test started, and those over them. */
 const pids: number[] = [];
-const recorded: StartTlsHelper = () => {
-	const helper = startTlsHelper();
+const recorded: StartTlsHelper = (opensslStore) => {
+	const helper = startTlsHelper(opensslStore);
 	if (helper.pid !== undefined) pids.push(helper.pid);
 	return helper;
 };
@@ -73,7 +73,7 @@ const errorOf = (stream: NodeJS.EventEmitter) =>
 
 it("carries bytes both ways over a TLS connection made in a process of its own, ended with its stream", async () => {
 	serving = (socket) => socket.once("data", (d: Buffer) => socket.end(`got ${d.toString("hex")}`));
-	const stream = processesOver().over(await reached(), options);
+	const stream = processesOver().over(await reached(), options)?.stream;
 	stream?.write(Buffer.from([0, 255, 10]));
 	const said: Buffer[] = [];
 	for await (const chunk of stream ?? []) said.push(chunk as Buffer);
@@ -87,17 +87,17 @@ it("carries sixteen megabytes, the most an answer may hold, whole and in their o
 	const sent = Buffer.alloc(1 << 24, "0123456789abcdef-");
 	serving = (socket) => socket.end(sent);
 	const said: Buffer[] = [];
-	for await (const chunk of processesOver().over(await reached(), options) ?? [])
+	for await (const chunk of processesOver().over(await reached(), options)?.stream ?? [])
 		said.push(chunk as Buffer);
 	expect(Buffer.concat(said).equals(sent)).toBe(true);
 });
 
 it("tells what refused the handshake, by node's own code", async () => {
-	const stream = processesOver().over(await reached(), untrusting);
+	const stream = processesOver().over(await reached(), untrusting)?.stream;
 	if (stream === undefined) throw new Error("no place");
 	expect((await errorOf(stream)).code).toBe("UNABLE_TO_VERIFY_LEAF_SIGNATURE");
 	const other = { ...options, host: "other.example.test", servername: "other.example.test" };
-	const second = processesOver().over(await reached(), other);
+	const second = processesOver().over(await reached(), other)?.stream;
 	if (second === undefined) throw new Error("no place");
 	expect((await errorOf(second)).code).toBe("ERR_TLS_CERT_ALTNAME_INVALID");
 });
@@ -105,73 +105,112 @@ it("tells what refused the handshake, by node's own code", async () => {
 it("trusts what this process trusts, the authorities added to it at its start among them", async () => {
 	const trusting = tlsProcesses({ size: 1, start: recorded, trusted: () => [authority] });
 	opened.push(trusting);
-	const stream = trusting.over(await reached(), untrusting);
+	const stream = trusting.over(await reached(), untrusting)?.stream;
 	serving = (socket) => socket.end("ok");
 	const said: Buffer[] = [];
 	for await (const chunk of stream ?? []) said.push(chunk as Buffer);
 	expect(Buffer.concat(said).toString()).toBe("ok");
 });
 
-it("opens the connection by a message after the socket's own, held to the floor it was given", async () => {
-	const sent: { message: object; socket: boolean }[] = [];
-	const helpers = processesOver(() => {
-		const helper = recorded();
+it("opens the connection only once the helper has the socket and this process's copy is closed, held to the floor", async () => {
+	const sent: { message: object; closed: boolean }[] = [];
+	const mine = await reached();
+	serving = (socket) => socket.resume();
+	const helpers = processesOver((opensslStore) => {
+		const helper = recorded(opensslStore);
 		return {
 			...helper,
 			pid: helper.pid,
 			send: (message, socket, told) => {
-				sent.push({ message, socket: socket !== undefined });
+				sent.push({ message, closed: mine.destroyed });
 				helper.send(message, socket, told);
 			},
 		};
 	});
-	const stream = helpers.over(await reached(), options);
+	const stream = helpers.over(mine, options)?.stream;
 	stream?.on("error", () => {});
-	stream?.destroy();
-	expect(sent).toEqual([
-		{ message: { take: true }, socket: true },
-		{
-			message: { open: { ...options.options, host: options.host, servername: options.servername } },
-			socket: false,
-		},
+	stream?.write("x".repeat(100_000));
+	expect(await until(() => sent.length === 4)).toBe(true);
+	const { host, servername } = options;
+	expect(sent.slice(0, 2)).toEqual([
+		{ message: { take: true }, closed: false },
+		{ message: { open: { ...options.options, host, servername } }, closed: true },
 	]);
 	expect(sent[1]?.message).toMatchObject({ open: { rejectUnauthorized: true } });
+	// A write is cut to what the helper's heap takes.
+	expect(sent.slice(2).map((one) => Object.keys(one.message))).toEqual([["data"], ["data"]]);
+});
+
+it("leaves no connection open where its process ends before it has the socket", async () => {
+	let closed = 0;
+	const silent = createRawServer((socket) => {
+		socket.on("error", () => {});
+		socket.on("close", () => closed++);
+		socket.resume();
+	});
+	const at = await listening(silent);
+	const helpers = processesOver();
+	for (let turn = 1; turn <= 3; turn++) {
+		const made = helpers.over(await reached(at), options);
+		made?.stream.on("error", () => {});
+		made?.stream.destroy();
+		await made?.ended;
+		expect(await until(() => closed === turn, 1000)).toBe(true);
+	}
+	silent.close();
+});
+
+it("trusts OpenSSL's own store where this process does, read by the helper itself", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "store-"));
+	const store = join(dir, "store.pem");
+	writeFileSync(store, authority);
+	vi.stubEnv("SSL_CERT_FILE", store);
+	serving = (socket) => socket.end("ok");
+	const helpers = tlsProcesses({ size: 1, start: recorded, opensslStore: () => true });
+	opened.push(helpers);
+	const said: Buffer[] = [];
+	for await (const chunk of helpers.over(await reached(), untrusting)?.stream ?? [])
+		said.push(chunk as Buffer);
+	expect(Buffer.concat(said).toString()).toBe("ok");
+	vi.unstubAllEnvs();
+	rmSync(dir, { recursive: true });
 });
 
 it("gives one place at a time, back once the process is seen to end", async () => {
 	const silent = createRawServer(() => {});
 	const at = await listening(silent);
 	const helpers = processesOver();
-	const first = helpers.over(await reached(at), options);
+	const first = helpers.over(await reached(at), options)?.stream;
 	expect(first).toBeDefined();
 	const turnedAway = await reached(at);
 	expect(helpers.over(turnedAway, options)).toBeUndefined();
 	expect(turnedAway.destroyed).toBe(true);
 	first?.on("error", () => {});
 	first?.destroy();
-	const held = helpers.over(await reached(at), options);
+	const held = helpers.over(await reached(at), options)?.stream;
 	expect(held === undefined || !alive(pids[0])).toBe(true);
 	expect(await until(() => !alive(pids[0]))).toBe(true);
 	held?.destroy();
 	silent.close();
 });
 
-it("fails with HelperNotStarted where no process starts, and gives the place back", async () => {
+it("fails with HelperGone where no process starts, and gives the place back", async () => {
 	const failing: StartTlsHelper = () => {
 		throw Object.assign(new Error("spawn EAGAIN"), { code: "EAGAIN" });
 	};
 	const helpers = processesOver(failing);
 	for (let turn = 0; turn < 2; turn++) {
-		const stream = helpers.over(await reached(), options);
+		const stream = helpers.over(await reached(), options)?.stream;
 		if (stream === undefined) throw new Error("no place");
-		expect(await errorOf(stream)).toBeInstanceOf(HelperNotStarted);
+		expect(await errorOf(stream)).toBeInstanceOf(HelperGone);
 	}
 	expect(await helpers.starts()).toBe(false);
 });
 
-it("tells that a process starts by starting one, ended before it answers", async () => {
-	expect(await processesOver().starts()).toBe(true);
-	expect(alive(pids[0])).toBe(false);
+it("tells that a process starts by starting one, ended before it answers, once however often asked at a time", async () => {
+	const helpers = processesOver();
+	expect(await Promise.all([helpers.starts(), helpers.starts()])).toEqual([true, true]);
+	expect(pids.map(alive)).toEqual([false]);
 });
 
 it("starts its process under the OpenSSL settings this one was given", async () => {
@@ -188,7 +227,7 @@ it("starts its process under the OpenSSL settings this one was given", async () 
 it("ends every process at its stop, waiting for each, and starts none after", async () => {
 	const silent = createRawServer(() => {});
 	const helpers = processesOver();
-	const stream = helpers.over(await reached(await listening(silent)), options);
+	const stream = helpers.over(await reached(await listening(silent)), options)?.stream;
 	stream?.on("error", () => {});
 	expect(await until(() => alive(pids[0]))).toBe(true);
 	await helpers.stop();
@@ -197,14 +236,13 @@ it("ends every process at its stop, waiting for each, and starts none after", as
 	silent.close();
 });
 
-it("fails as a connection lost where its process ends by itself", async () => {
+it("fails with HelperGone, telling nothing of the peer, where its process ends by itself", async () => {
 	const silent = createRawServer(() => {});
-	const stream = processesOver().over(await reached(await listening(silent)), options);
+	const stream = processesOver().over(await reached(await listening(silent)), options)?.stream;
 	if (stream === undefined) throw new Error("no place");
 	const failed = errorOf(stream);
 	expect(await until(() => alive(pids[0]))).toBe(true);
 	process.kill(pids[0] ?? 0, "SIGKILL");
-	const error = await failed;
-	expect(["ECONNRESET", undefined]).toContain(error.code);
+	expect(await failed).toBeInstanceOf(HelperGone);
 	silent.close();
 });

@@ -14,8 +14,10 @@ const say = (message, sent) => {
 };
 process.on("disconnect", () => process.exit(0));
 process.on("message", (message, socket) => {
-	if (message.take) taken = socket;
-	else if (message.open) {
+	if (message.take) {
+		taken = socket;
+		say({ taken: true });
+	} else if (message.open) {
 		// Closed by its peer before it could be handed on.
 		if (!taken) return say({ failed: { code: "ECONNRESET", message: "no socket" } });
 		stream = connect({ ...message.open, socket: taken });

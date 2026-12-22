@@ -1,6 +1,7 @@
 export type { StartTlsHelper, TlsHelper } from "./process.ts";
 export {
-	HelperNotStarted,
+	type Apart,
+	HelperGone,
 	type Peer,
 	type TlsProcesses,
 	tlsProcesses,

@@ -68,8 +68,8 @@ beforeEach(() => {
 	started = [];
 	helpers = tlsProcesses({
 		size: 1,
-		start: () => {
-			const helper = startTlsHelper();
+		start: (opensslStore) => {
+			const helper = startTlsHelper(opensslStore);
 			started.push(helper);
 			return helper;
 		},
@@ -137,7 +137,9 @@ it.each(ways)(
 		const answer = await sending(ports.api, way(), { request: { method: "POST", body: "hi" } });
 		expect([answer.status, new TextDecoder().decode(answer.body)]).toEqual([200, "POST hi"]);
 		expect([here.opened, started.length]).toEqual([0, 1]);
-		await allEnded();
+		// Its place is free once the answer is given.
+		expect(started.some(alive)).toBe(false);
+		expect((await sending(ports.api, way())).status).toBe(200);
 	},
 );
 

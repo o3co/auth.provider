@@ -19,7 +19,7 @@ import {
 	OutboundUnavailable,
 } from "../contract.ts";
 import { noteHandshake, type Tls, tlsOf } from "../tls/tls.ts";
-import { HelperNotStarted, type TlsProcesses } from "../tls-process/contract.ts";
+import { type Apart, HelperGone, type TlsProcesses } from "../tls-process/contract.ts";
 
 const unbracketed = (host: string) => host.replace(/^\[(.*)\]$/, "$1");
 
@@ -71,8 +71,8 @@ const unavailable = (failure: OutboundFailure) => new OutboundUnavailable(failur
 const failedAs = (error: unknown, signal: AbortSignal) => {
 	if (isOutboundUnavailable(error)) return error;
 	if (signal.aborted) return unavailable("timeout");
-	// The destination was not asked, so nothing is known of it.
-	if (error instanceof HelperNotStarted) return unavailable("busy");
+	// The helper's end tells nothing of the destination.
+	if (error instanceof HelperGone) return unavailable("busy");
 	const code = (error as { code?: unknown } | undefined)?.code;
 	return noteHandshake(
 		unavailable(code === "HPE_HEADER_OVERFLOW" ? "too-large" : "unreachable"),
@@ -188,11 +188,13 @@ function handed(socket: TLSSocket): Duplex {
 interface Way {
 	readonly carry: { readonly agent: PlainAgent };
 	readonly release: () => void;
+	/** Lets go of what the request held apart, resolved once it is gone; nothing where it held none. */
+	readonly gone?: () => Promise<void>;
 }
 
-/** A destination's address, which TLS takes without a server name, or its name. */
-const tlsPeer = (admitted: Admitted, literal: boolean) => ({
-	host: admitted.host,
+/** Who a certificate is checked for: an address, `host` as given, taking no server name; or a name. */
+const tlsPeer = (admitted: Admitted, literal: boolean, host = admitted.host) => ({
+	host,
 	...(literal ? {} : { servername: admitted.host }),
 });
 
@@ -204,12 +206,20 @@ function apart(
 	tls: Tls,
 ): Way {
 	const agent = new TlsAgent({ keepAlive: false });
+	let made: Apart | undefined;
 	agent.createConnection = () => {
-		const stream = helpers.over(socket, { ...peer, options: tlsOf(tls) });
-		if (stream === undefined) throw unavailable("busy");
-		return stream;
+		made = helpers.over(socket, { ...peer, options: tlsOf(tls) });
+		if (made === undefined) throw unavailable("busy");
+		return made.stream;
 	};
-	return { carry: { agent }, release: () => socket.destroy() };
+	return {
+		carry: { agent },
+		release: () => socket.destroy(),
+		gone: async () => {
+			made?.stream.destroy();
+			await made?.ended;
+		},
+	};
 }
 
 /** A connected socket to an address, none of its bytes read here. */
@@ -271,12 +281,21 @@ async function atCheckedAddress(
 		agent.createConnection = () => plainConnect(at);
 		return { carry: { agent }, release: () => {} };
 	}
-	const peer = tlsPeer(admitted, isIP(admitted.host) !== 0);
+	const literal = isIP(admitted.host) !== 0;
+	const peer = tlsPeer(admitted, literal, literal ? address : admitted.host);
 	if (helpers !== undefined) return apart(await connected(at, signal), helpers, peer, tls);
 	const agent = new TlsAgent({ keepAlive: false });
 	agent.createConnection = () => tlsConnect({ ...peer, ...at, ...tlsOf(tls) });
 	return { carry: { agent }, release: () => {} };
 }
+
+/** Waits for `gone`, never past the deadline. */
+const goneBy = (gone: Promise<void>, signal: AbortSignal) =>
+	new Promise<void>((done) => {
+		if (signal.aborted) return done();
+		signal.addEventListener("abort", () => done());
+		gone.then(done);
+	});
 
 /** Resolves once and connects only to a checked address, or through the route's proxy; one deadline covers it all, body included. */
 export async function send(
@@ -296,6 +315,23 @@ export async function send(
 	const way = proxied
 		? await viaProxy(route, admitted, policy, signal, tls, helpers)
 		: await atCheckedAddress(admitted, resolve, policy, signal, tls, helpers);
+	try {
+		return await carried(admitted, request, limits, way, tls, signal);
+	} finally {
+		// What held a place gives it back before the answer is given, so the next request finds it.
+		if (way.gone !== undefined) await goneBy(way.gone(), signal);
+	}
+}
+
+/** Sends the request by its way, and reads the answer. */
+async function carried(
+	admitted: Admitted,
+	request: OutboundRequest,
+	limits: Limits,
+	way: Way,
+	tls: Tls,
+	signal: AbortSignal,
+): Promise<OutboundResponse> {
 	const answer = await new Promise<IncomingMessage>((answered, failed) => {
 		let outgoing: ClientRequest;
 		try {
