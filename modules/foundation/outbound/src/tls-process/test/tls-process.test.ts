@@ -3,13 +3,20 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { type AddressInfo, connect, createServer as createRawServer, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createServer, type Server, type TLSSocket } from "node:tls";
+import {
+	createServer,
+	getCACertificates,
+	type Server,
+	setDefaultCACertificates,
+	type TLSSocket,
+} from "node:tls";
 import { testTlsOptions } from "@mod/tls-options/testing";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { authority, destination } from "../../../test/fixtures/certificates.ts";
 import { tlsOf } from "../../tls/tls.ts";
 import { HelperGone, type StartTlsHelper, tlsProcesses } from "../contract.ts";
 import { startTlsHelper } from "../process.ts";
+import { trustedHere } from "../tls-process.ts";
 
 const untrusting = {
 	host: "idp.example.test",
@@ -174,6 +181,27 @@ it("trusts OpenSSL's own store where this process does, read by the helper itsel
 	expect(Buffer.concat(said).toString()).toBe("ok");
 	vi.unstubAllEnvs();
 	rmSync(dir, { recursive: true });
+});
+
+it("tells what this process trusts: node's default, OpenSSL's store only by its flag, or a set the app chose", () => {
+	const started = getCACertificates("default");
+	expect(trustedHere()).toBe("default");
+	try {
+		for (const chosen of [[], [authority]]) {
+			setDefaultCACertificates(chosen);
+			// A set as narrow as the app chose goes as it is, never widened to a store.
+			expect(trustedHere()).toHaveLength(chosen.length);
+			expect(trustedHere()).toBeInstanceOf(Array);
+		}
+		setDefaultCACertificates([]);
+		expect(trustedHere(true)).toBe("openssl-store");
+	} finally {
+		setDefaultCACertificates(started);
+	}
+	vi.stubEnv("NODE_OPTIONS", "--use-openssl-ca");
+	// The flag alone, beside a set naming more than the extras, is no store.
+	expect(trustedHere()).not.toBe("openssl-store");
+	vi.unstubAllEnvs();
 });
 
 it("gives one place at a time, back once the process is seen to end", async () => {
