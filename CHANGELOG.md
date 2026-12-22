@@ -4,6 +4,12 @@ Notable changes, newest first, in the form of [Keep a Changelog](https://keepach
 
 Changes up to 0.17.0 are in [the 0.17.0 changelog](https://github.com/o3co/auth.provider/blob/v0.17.0/CHANGELOG.md).
 
+## [0.19.5] - 2026-12-23
+
+### Security
+
+- `mtls`: under `mode = pki`, a client's certificate chain could still make the choice of its path cost far more CPU than an ordinary chain after 0.19.4, the process answering nothing else meanwhile (denial of service). The choice now reads a client's certificates only where their keys are of the kinds a path takes, an EC key naming its curve (RFC 5480) ([U-0.19-156](docs/migration.md#u-0.19-156)), checks at most 4 signatures for each certificate a path may hold short of its anchor ([U-0.19-155](docs/migration.md#u-0.19-155)), and an RSA signature only where it is as long as the modulus ([U-0.19-157](docs/migration.md#u-0.19-157)). Upgrade; see GHSA-rcv3-4f9j-2j64.
+
 ## [0.19.4] - 2026-12-21
 
 ### Security
