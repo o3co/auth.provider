@@ -21,8 +21,8 @@
 - Its host is checked before the fetch, read as `host-entries` reads hosts: `deny` first, then `allow` unless `allow-any-host` is set. An `allow` list also narrows `outbound`'s hosts.
 - Boot is refused at `allow` where it is empty and `allow-any-host` is not set: the operator names the document hosts, or takes any.
 - `allow-any-host` takes any host `deny` leaves; every start logs the warning `clients-cimd.any_host_allowed`. Set beside a non-empty `allow`, it refuses boot at its key.
-- The fetch goes only through `outbound`, asks for JSON, and narrows its size and time; it marks its destination `outsideChosen`, as an outside party chooses it, for outbound to keep its name lookups to their share. Only a `200` with a JSON media type and one object is a document.
-- Boot is refused where `max-size` or `timeout` is above `outbound`'s cap, as its `outboundLimits` answers it, naming the key and no value, and where outbound gives the document's names no lookup (`lookupsOf`).
+- The fetch goes only through `outbound`, asks for JSON, and narrows its size and time; it marks its destination `outsideChosen`, as an outside party chooses it, for outbound to keep its lookups and connections to their share. Only a `200` with a JSON media type and one object is a document.
+- Boot is refused where `max-size` or `timeout` is above `outbound`'s cap, as its `outboundLimits` answers it, naming the key and no value, and where outbound gives the document's names no lookup (`lookupsOf`) or its host no connection (`connectionsOf`: no helper process starts).
 - Boot is refused where no composed copy reads `redirect_uris` or `client_name` (its `reads`), where a copy's section is not composed, and where a section it computes (`client-allowance`) is copied from a document too.
 - The document's `client_id` equals the id. It has no `client_secret` or `client_secret_expires_at`, and its `token_endpoint_auth_method` is `none` or absent.
 - `redirect_uris` is a non-empty list of strings, CIMD's rule for a client with the code flow alone: its section takes an empty list, and checks each URI's form. `grant_types` (default the code) holds the code; `response_types`, if present, holds `code`.
@@ -33,7 +33,7 @@
 - A document whose record `clients`' `checkRecord` refuses (a redirect URI `redirect-uris` refuses, say) is refused before it is kept, logged with where the record fails (`record at sections.authorize.redirect-uris.0`), never a value; a check that throws is a failed fetch.
 - A refused document, destination or outbound failure is remembered for `refused-lifetime`; running out of time or of `outbound`'s places is not.
 - Fetches have no limit per time or per host beyond `max-concurrent`. Operators keep outside hosts from blocking them by narrowing the document hosts in `outbound`'s `allow`.
-- Without that, a host that does not answer can fill the `max-concurrent` places (8 by default), and an id not kept is none meanwhile.
+- Without that, a host that takes a connection and does not answer holds the one `outbound` gives them all, and an id not kept is none meanwhile.
 - A refused document's log line carries the id without control characters, cut to 200 characters, and the reason.
 - A refused host's log line carries only the id's host and the reason (`denied` or `not allowed`).
 
