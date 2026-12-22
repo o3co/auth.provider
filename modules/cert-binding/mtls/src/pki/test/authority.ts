@@ -18,6 +18,12 @@ export async function rsaKeys(bits: number, name = "RSASSA-PKCS1-v1_5", hash = "
 }
 /** RSA keys for PSS signatures over the given hash. */
 export const pssKeys = (hash: "SHA-1" | "SHA-256") => rsaKeys(2048, "RSA-PSS", hash);
+/** `keys`' RSA public key under RSA-PSS's own identifier (RFC 4055), with no parameters, as SubjectPublicKeyInfo DER. */
+export async function spkiAsPss(keys: Keys): Promise<Uint8Array> {
+	const spki = pkijs.PublicKeyInfo.fromBER(await subtle.exportKey("spki", keys.publicKey));
+	spki.algorithm = new pkijs.AlgorithmIdentifier({ algorithmId: "1.2.840.113549.1.1.10" });
+	return new Uint8Array(spki.toSchema().toBER(false));
+}
 
 const name = (cn: string) => {
 	const value = new asn1js.Utf8String({ value: cn });
@@ -94,6 +100,8 @@ export interface Issuing {
 	readonly bare?: boolean;
 	/** Subject and authority key identifiers: each a SHA-1 of its key's SPKI. */
 	readonly keyIds?: boolean;
+	/** The subject's key as written (SubjectPublicKeyInfo DER), in place of `keys`' public key; `keys` still sign what this one issues. */
+	readonly spki?: Uint8Array;
 }
 
 let serials = 100;
@@ -175,6 +183,7 @@ export async function issue(spec: Issuing): Promise<Issued> {
 	}
 	c.extensions = extensions;
 	await c.subjectPublicKeyInfo.importKey(keys.publicKey);
+	if (spec.spki) c.subjectPublicKeyInfo = pkijs.PublicKeyInfo.fromBER(spec.spki);
 	await c.sign((spec.by?.keys ?? keys).privateKey, spec.hash ?? "SHA-256");
 	const der = new Uint8Array(c.toSchema().toBER(false));
 	return { cn: spec.cn, keys, der, certificate: c };
