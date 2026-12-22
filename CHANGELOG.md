@@ -4,7 +4,7 @@ Notable changes, newest first, in the form of [Keep a Changelog](https://keepach
 
 Changes up to 0.17.0 are in [the 0.17.0 changelog](https://github.com/o3co/auth.provider/blob/v0.17.0/CHANGELOG.md).
 
-## [0.19.6] - UNRELEASED
+## [0.19.6] - 2026-12-24
 
 ### Security
 
