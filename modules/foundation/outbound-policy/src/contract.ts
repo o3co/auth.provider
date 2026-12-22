@@ -140,6 +140,8 @@ export interface OutboundLimits {
 	of(narrower?: Narrower): Limits;
 	/** How many names the caller's requests may resolve at once, `outsideChosen` taking a share apart; 0 is none, so every such request is unavailable. */
 	lookupsOf?(narrower?: Narrower): number;
+	/** How many of the caller's requests may hold a connection at once, `outsideChosen` taking a share apart; 0 is none, so every such request is unavailable. Asked once, at boot: it may start what those connections need, to tell. */
+	connectionsOf?(narrower?: Narrower): Promise<number>;
 }
 
 export const outboundLimits = contract<OutboundLimits>("outbound.limits");
