@@ -459,3 +459,14 @@ it("takes the same host list in direct-hosts and internal-hosts, and refuses a w
 		}
 	}
 });
+
+it("answers at boot how many connections a caller may hold: one where an outside party chose the destination, told by a process that started", async () => {
+	onlyProxy();
+	const app = await boot({ "max-concurrent": 5 });
+	const limits = app.get(outboundLimits);
+	expect(await limits.connectionsOf?.()).toBe(5);
+	expect(await limits.connectionsOf?.({ outsideChosen: true })).toBe(1);
+	await app.stop();
+	// Stopped, none starts.
+	expect(await limits.connectionsOf?.({ outsideChosen: true })).toBe(0);
+});
