@@ -361,7 +361,7 @@ With `clients-cimd` composed, `outbound` makes the TLS connection to a document'
 - **Size the task for it.** One runs at a time, a Node process of about 50 MB, beside the two of [Name resolution](#name-resolution); a fetch takes about 25 ms longer.
 - **Where no process may be started**, boot is refused at `clients-cimd`. Allow it, or do not compose `clients-cimd`: no setting makes the connection in the app's process.
 - **Where one does not start later**, is ended by the system (out of memory, for one), or another document is being fetched, the fetch fails `busy`: the client id is none for that request and is not remembered as refused.
-- **It takes nothing of the app's environment** but `OPENSSL_CONF`, and trusts the authorities the app trusts; under `--use-openssl-ca` it reads OpenSSL's store itself, and takes `SSL_CERT_FILE`, `SSL_CERT_DIR` and `NODE_EXTRA_CA_CERTS` too.
+- **It takes nothing of the app's environment** but `OPENSSL_CONF`, `SSL_CERT_FILE`, `SSL_CERT_DIR` and `NODE_EXTRA_CA_CERTS`, and trusts the authorities the app trusts.
 
 ## Probes and alerts
 
