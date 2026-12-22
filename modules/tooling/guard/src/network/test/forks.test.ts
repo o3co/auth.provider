@@ -75,7 +75,9 @@ describe("G26: the starters forks declares, each starting its helper as written"
 		const other = "src/tls/process.ts";
 		const both = { forks: { [starter]: helper, [other]: "src/tls/helper.mjs" } };
 		const tls = launch((t) =>
-			t.replace(/env: .*,/, "env: { OPENSSL_CONF: process.env.OPENSSL_CONF },"),
+			t
+				.replace(/env: .*,/, "env: { OPENSSL_CONF: process.env.OPENSSL_CONF },")
+				.replace('=16"]', '=16", ...(gen ? ["--use-openssl-ca"] : [])]'),
 		);
 		const files = { [other]: tls, "src/tls/helper.mjs": tlsOnly };
 		expect(said(starting(files, both, "@t/both"))).toEqual([]);
@@ -189,6 +191,10 @@ describe("G26: the starters forks declares, each starting its helper as written"
 			(t: string) => t.replace('"--max-old-space-size=16"', '"--require=./x.js"'),
 			(t: string) => t.replace('"--max-old-space-size=16"', '"--inspect"'),
 			(t: string) => t.replace('["--max-old-space-size=16"]', "[]"),
+			(t: string) => t.replace('=16"]', '=16", ...(gen ? ["--inspect"] : [])]'),
+			(t: string) => t.replace('=16"]', '=16", ...(gen ? [] : ["--use-openssl-ca"])]'),
+			(t: string) =>
+				t.replace('["--max-old-space-size=16"]', '[...(gen ? ["--use-openssl-ca"] : [])]'),
 			(t: string) =>
 				t.replace(
 					'["--max-old-space-size=16"]',

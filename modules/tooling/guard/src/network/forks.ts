@@ -15,6 +15,9 @@ const envKeys = new Set([
 	"RES_OPTIONS",
 	"HOSTALIASES",
 	"OPENSSL_CONF",
+	"SSL_CERT_FILE",
+	"SSL_CERT_DIR",
+	"NODE_EXTRA_CA_CERTS",
 ]);
 const stdio = ["ignore", "ignore", "inherit", "ipc"];
 const optionKeys = ["execPath", "execArgv", "env", "stdio", "serialization"];
@@ -39,6 +42,21 @@ const isLoading = (callee: ts.Expression) => {
 
 /** `node:child_process` under either of its names. */
 const childProcess = new Set(["child_process", "node:child_process"]);
+
+/** `...(<condition> ? ["--use-openssl-ca"] : [])`: the one flag a helper may be given beside its heap limit. */
+const isStoreFlag = (e: ts.Expression) => {
+	if (!ts.isSpreadElement(e) || !ts.isParenthesizedExpression(e.expression)) return false;
+	const chosen = e.expression.expression;
+	if (!ts.isConditionalExpression(chosen)) return false;
+	const { whenTrue, whenFalse } = chosen;
+	return (
+		ts.isArrayLiteralExpression(whenTrue) &&
+		whenTrue.elements.length === 1 &&
+		whenTrue.elements.every((flag) => isLiteral(flag, "--use-openssl-ca")) &&
+		ts.isArrayLiteralExpression(whenFalse) &&
+		whenFalse.elements.length === 0
+	);
+};
 
 /** A module loaded at run time: a dynamic import or a loader's call, by any name the facts read. */
 const loadedAtRunTime = (e: Edge) => e.form === "dynamic-import" || e.form === "require";
@@ -157,9 +175,12 @@ function isLaunchForm(
 	const argvOk =
 		execArgv !== undefined &&
 		ts.isArrayLiteralExpression(execArgv) &&
-		// Exactly the heap limit: none would leave the helper at Node's own.
-		execArgv.elements.length === 1 &&
-		execArgv.elements.every((e) => isLiteral(e) && /^--max-old-space-size=\d+$/.test(e.text));
+		// The heap limit first: none would leave the helper at Node's own.
+		execArgv.elements.length <= 2 &&
+		execArgv.elements.every((e, i) =>
+			i === 0 ? isLiteral(e) && /^--max-old-space-size=\d+$/.test(e.text) : isStoreFlag(e),
+		) &&
+		execArgv.elements.length > 0;
 	const envOk =
 		env !== undefined &&
 		ts.isObjectLiteralExpression(env) &&
