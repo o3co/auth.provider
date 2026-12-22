@@ -144,8 +144,7 @@ const trustedHere = (): Trust => {
 	const now = new Set(getCACertificates("default"));
 	const extra = getCACertificates("extra");
 	const bundled = getCACertificates("bundled");
-	const besides = (known: readonly string[]) =>
-		new Set(known).union(now).size > new Set(known).size;
+	const besides = (known: readonly string[]) => [...now].some((one) => !known.includes(one));
 	if (!besides(extra)) return "openssl-store";
 	return bundled.every((one) => now.has(one)) && !besides([...bundled, ...extra])
 		? "default"
