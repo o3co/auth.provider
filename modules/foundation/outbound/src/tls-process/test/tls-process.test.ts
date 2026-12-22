@@ -166,7 +166,7 @@ it("trusts OpenSSL's own store where this process does, read by the helper itsel
 	writeFileSync(store, authority);
 	vi.stubEnv("SSL_CERT_FILE", store);
 	serving = (socket) => socket.end("ok");
-	const helpers = tlsProcesses({ size: 1, start: recorded, opensslStore: () => true });
+	const helpers = tlsProcesses({ size: 1, start: recorded, trusted: () => "openssl-store" });
 	opened.push(helpers);
 	const said: Buffer[] = [];
 	for await (const chunk of helpers.over(await reached(), untrusting)?.stream ?? [])
@@ -234,6 +234,24 @@ it("ends every process at its stop, waiting for each, and starts none after", as
 	expect(alive(pids[0])).toBe(false);
 	expect(helpers.over(await reached(), options)).toBeUndefined();
 	silent.close();
+});
+
+it("fails as a connection lost where the peer drops it before or as it is opened", async () => {
+	for (const [after, how] of [
+		[0, "resetAndDestroy"],
+		[0, "end"],
+		[60, "resetAndDestroy"],
+		[60, "end"],
+	] as const) {
+		const dropping = createRawServer((socket) => {
+			socket.on("error", () => {});
+			setTimeout(() => socket[how](), after);
+		});
+		const stream = processesOver().over(await reached(await listening(dropping)), options)?.stream;
+		if (stream === undefined) throw new Error("no place");
+		expect(await errorOf(stream)).not.toBeInstanceOf(HelperGone);
+		dropping.close();
+	}
 });
 
 it("fails with HelperGone, telling nothing of the peer, where its process ends by itself", async () => {

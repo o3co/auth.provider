@@ -136,28 +136,32 @@ class Carried extends Duplex {
 	}
 }
 
-/**
- * Whether this process trusts OpenSSL's own store, by a flag or as node was built: node then names none
- * of what it trusts but the extra authorities.
- */
-const trustsOpensslStore = () => {
-	const extra = new Set(getCACertificates("extra"));
-	return getCACertificates("default").every((one) => extra.has(one));
+/** What this process trusts: node's own default, OpenSSL's store by flag, or the authorities listed. */
+export type Trust = "default" | "openssl-store" | readonly string[];
+
+/** Node names none of OpenSSL's store, nor says that it was built to use it: the helper, this same node, then trusts by itself. */
+const trustedHere = (): Trust => {
+	const now = new Set(getCACertificates("default"));
+	const extra = getCACertificates("extra");
+	const bundled = getCACertificates("bundled");
+	const besides = (known: readonly string[]) =>
+		new Set(known).union(now).size > new Set(known).size;
+	if (!besides(extra)) return "openssl-store";
+	return bundled.every((one) => now.has(one)) && !besides([...bundled, ...extra])
+		? "default"
+		: [...now];
 };
 
 /** TLS connections each in a process of its own, `size` at once. */
 export function tlsProcesses({
 	size,
 	start = startTlsHelper,
-	trusted = () => getCACertificates("default"),
-	opensslStore = trustsOpensslStore,
+	trusted = trustedHere,
 }: {
 	readonly size: number;
 	readonly start?: StartTlsHelper;
-	/** The authorities this process trusts; node's own answer unless a test gives one. */
-	readonly trusted?: () => readonly string[];
-	/** Whether they are OpenSSL's own store, which the helper then reads itself. */
-	readonly opensslStore?: () => boolean;
+	/** What this process trusts, unless a test gives another. */
+	readonly trusted?: () => Trust;
 }): TlsProcesses {
 	/** Each running helper, by the promise of its end. */
 	const running = new Map<TlsHelper, Promise<void>>();
@@ -186,7 +190,7 @@ export function tlsProcesses({
 	};
 	const probe = async () => {
 		while (!stopped && taken >= size) await Promise.race(running.values());
-		const helper = stopped ? undefined : started(opensslStore());
+		const helper = stopped ? undefined : started(trusted() === "openssl-store");
 		if (helper === undefined) return false;
 		const ready = await new Promise<boolean>((told) => {
 			const late = setTimeout(() => told(false), readyMs);
@@ -211,17 +215,17 @@ export function tlsProcesses({
 				socket.destroy();
 				return undefined;
 			}
-			const fromStore = options.ca === undefined && opensslStore();
-			const helper = started(fromStore);
+			const trust = trusted();
+			const helper = started(trust === "openssl-store");
 			if (helper === undefined) {
 				socket.destroy();
 				const failed = new Duplex({ read() {}, write: (_chunk, _encoding, done) => done() });
 				process.nextTick(() => failed.destroy(new HelperGone()));
 				return { stream: failed, ended: Promise.resolve() };
 			}
-			const trust = fromStore ? {} : { ca: trusted() };
+			const listed = typeof trust === "string" ? {} : { ca: trust };
 			return {
-				stream: new Carried(helper, socket, { ...trust, ...options, ...peer }),
+				stream: new Carried(helper, socket, { ...listed, ...options, ...peer }),
 				ended: running.get(helper) ?? Promise.resolve(),
 			};
 		},

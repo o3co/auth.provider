@@ -18,16 +18,16 @@ export interface TlsHelper {
 /** Starts a helper; with `opensslStore`, one that trusts OpenSSL's own store, as this process does. */
 export type StartTlsHelper = (opensslStore: boolean) => TlsHelper;
 
-/** The helper of `helper.mjs`, on this node, with a small heap, none of the parent's environment but where OpenSSL reads its settings and, for its store, the authorities, and no standard input or output. */
+/** The helper of `helper.mjs`, on this node, with a small heap, none of the parent's environment but where OpenSSL's settings and the trusted authorities are, and no standard input or output. */
 export const startTlsHelper: StartTlsHelper = (opensslStore) => {
 	const child = fork(join(import.meta.dirname, "helper.mjs"), [], {
 		execPath: process.execPath,
 		execArgv: ["--max-old-space-size=16", ...(opensslStore ? ["--use-openssl-ca"] : [])],
 		env: {
 			OPENSSL_CONF: process.env.OPENSSL_CONF,
-			SSL_CERT_FILE: opensslStore ? process.env.SSL_CERT_FILE : undefined,
-			SSL_CERT_DIR: opensslStore ? process.env.SSL_CERT_DIR : undefined,
-			NODE_EXTRA_CA_CERTS: opensslStore ? process.env.NODE_EXTRA_CA_CERTS : undefined,
+			SSL_CERT_FILE: process.env.SSL_CERT_FILE,
+			SSL_CERT_DIR: process.env.SSL_CERT_DIR,
+			NODE_EXTRA_CA_CERTS: process.env.NODE_EXTRA_CA_CERTS,
 		},
 		stdio: ["ignore", "ignore", "inherit", "ipc"],
 		serialization: "json",
