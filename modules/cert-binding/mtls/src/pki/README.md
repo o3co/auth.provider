@@ -17,7 +17,7 @@
 
 ## Invariants
 - The path is chosen from the leaf, the intermediates sent (copies of the leaf dropped; 10, or the intermediates allowed and one more, at most) and the anchors, shallowest first: an issuer is one whose name the certificate names and whose key signed it, a sent one only where its key is of a bounded shape (`choice`'s card), at most 4 for a certificate, none entered twice. The engine validates that path alone.
-- Anything not one certificate is malformed.
+- Anything not one certificate is malformed, and so is a leaf whose key is of a kind `choice` does not read (its card).
 - A path is refused for more intermediates than allowed, or an RSA key below the bits.
 - A path is refused for a signature other than SHA-2 RSA, PSS over SHA-2 or ECDSA, anchors aside.
 - A path is refused for an unknown critical extension, or an extension not parsing as its kind, anchor included.
