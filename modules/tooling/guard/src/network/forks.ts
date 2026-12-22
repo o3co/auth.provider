@@ -9,7 +9,13 @@ const helperKinds = [
 	{ module: "node:dns/promises", name: "lookup" },
 	{ module: "node:tls", name: "connect" },
 ] as const;
-const envKeys = new Set(["UV_THREADPOOL_SIZE", "LOCALDOMAIN", "RES_OPTIONS", "HOSTALIASES"]);
+const envKeys = new Set([
+	"UV_THREADPOOL_SIZE",
+	"LOCALDOMAIN",
+	"RES_OPTIONS",
+	"HOSTALIASES",
+	"OPENSSL_CONF",
+]);
 const stdio = ["ignore", "ignore", "inherit", "ipc"];
 const optionKeys = ["execPath", "execArgv", "env", "stdio", "serialization"];
 

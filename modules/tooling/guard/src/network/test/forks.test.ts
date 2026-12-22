@@ -74,7 +74,10 @@ describe("G26: the starters forks declares, each starting its helper as written"
 		expect(said(starting({ [helper]: tlsOnly }, undefined, "@t/tls"))).toEqual([]);
 		const other = "src/tls/process.ts";
 		const both = { forks: { [starter]: helper, [other]: "src/tls/helper.mjs" } };
-		const files = { [other]: launch(), "src/tls/helper.mjs": tlsOnly };
+		const tls = launch((t) =>
+			t.replace(/env: .*,/, "env: { OPENSSL_CONF: process.env.OPENSSL_CONF },"),
+		);
+		const files = { [other]: tls, "src/tls/helper.mjs": tlsOnly };
 		expect(said(starting(files, both, "@t/both"))).toEqual([]);
 	});
 
