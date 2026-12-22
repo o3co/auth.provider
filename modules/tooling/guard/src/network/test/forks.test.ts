@@ -31,6 +31,9 @@ const launch = (change: (text: string) => string = (t) => t) =>
 const dnsOnly =
 	'import { lookup } from "node:dns/promises";\nprocess.on("message", async (m) => process.send(await lookup(m.name)));\n';
 
+const tlsOnly =
+	'import { connect } from "node:tls";\nprocess.on("message", (m, socket) => connect({ ...m, socket }));\n';
+
 /** A package declaring `outbound` and the starter's helper in `forks`, with its files as given. */
 function starting(
 	files: Record<string, string> = {},
@@ -52,15 +55,40 @@ function starting(
 	return { ...p, card: `# ${name}\n\n- \`network\`: \`outbound\`\n` };
 }
 
+/** What is said of a helper that imports anything but the names of one kind. */
+const oneKind =
+	"imports the names of one kind alone: lookup from node:dns/promises, or connect from node:tls";
+
 /** What G26 says of a package, as `where detail`. */
 const said = (p: Pkg) =>
 	check([p], budget)
 		.filter((v) => v.rule.startsWith("G26"))
 		.map((v) => `${v.where.replace(`${p.name}/`, "")} ${v.detail}`);
 
-describe("G26: the one starter forks declares, starting its helper as written", () => {
+describe("G26: the starters forks declares, each starting its helper as written", () => {
 	it("takes the launch form and a helper that resolves names alone", () => {
 		expect(said(starting())).toEqual([]);
+	});
+
+	it("takes a helper that makes TLS connections alone, and one of each kind in a package", () => {
+		expect(said(starting({ [helper]: tlsOnly }, undefined, "@t/tls"))).toEqual([]);
+		const other = "src/tls/process.ts";
+		const both = { forks: { [starter]: helper, [other]: "src/tls/helper.mjs" } };
+		const files = { [other]: launch(), "src/tls/helper.mjs": tlsOnly };
+		expect(said(starting(files, both, "@t/both"))).toEqual([]);
+	});
+
+	it("holds each starter forks names to the form, and each helper to one kind [guarantee-7-a]", () => {
+		const other = "src/tls/process.ts";
+		const both = { forks: { [starter]: helper, [other]: "src/tls/helper.mjs" } };
+		const loose = launch((t) => t.replace('"--max-old-space-size=16"', '"--inspect"'));
+		const mixed = `${tlsOnly}import { lookup } from "node:dns/promises";\nlookup("x");\n`;
+		expect(
+			said(starting({ [other]: loose, "src/tls/helper.mjs": mixed }, both, "@t/second")),
+		).toEqual([
+			`${other} node:child_process (starts it in the launch form)`,
+			`src/tls/helper.mjs (${oneKind})`,
+		]);
 	});
 
 	it("reads a helper the workspace's scan leaves out, as the shared analysis takes the helpers checked", () => {
@@ -221,17 +249,7 @@ describe("G26: the one starter forks declares, starting its helper as written", 
 		expect(refused((t) => `${t}export { fork as start };\n`)).toEqual([once]);
 	});
 
-	it("refuses forks naming more than one starter, or a helper that is no .mjs file [guarantee-7-a]", () => {
-		const two = { forks: { [starter]: helper, "src/resolver/other.ts": "src/resolver/other.mjs" } };
-		expect(
-			said(
-				starting(
-					{ "src/resolver/other.ts": launch(), "src/resolver/other.mjs": dnsOnly },
-					two,
-					"@t/two",
-				),
-			),
-		).toContainEqual("@t/two forks names one starter and its helper");
+	it("refuses a helper that is no .mjs file [guarantee-7-a]", () => {
 		const cjs = { forks: { [starter]: "src/resolver/helper.cjs" } };
 		const found = said(
 			starting(
@@ -248,19 +266,26 @@ describe("G26: the one starter forks declares, starting its helper as written", 
 		);
 	});
 
-	it("refuses a helper importing anything but node:dns/promises' lookup, or reaching the network otherwise [guarantee-7-a]", () => {
+	it("refuses a helper importing anything but the names of one kind, or reaching the network otherwise [guarantee-7-a]", () => {
 		const refused = (text: string) =>
 			said(starting({ [helper]: text }, undefined, `@t/d${Math.random()}`));
-		const alone = "imports node:dns/promises' lookup alone";
 		expect(
 			refused(
 				'import { lookup } from "node:dns/promises";\nimport { readFileSync } from "node:fs";\n',
 			),
-		).toEqual([`${helper} (${alone})`]);
-		expect(refused('import { connect } from "node:net";\n')).toEqual([`${helper} (${alone})`]);
+		).toEqual([`${helper} (${oneKind})`]);
+		expect(refused('import { connect } from "node:net";\n')).toEqual([`${helper} (${oneKind})`]);
+		expect(refused(`${tlsOnly}import { Socket } from "node:net";\nnew Socket();\n`)).toEqual([
+			`${helper} node:net Socket`,
+			`${helper} (${oneKind})`,
+		]);
+		expect(refused('import { connect, TLSSocket } from "node:tls";\n')).toEqual([
+			`${helper} node:tls TLSSocket`,
+			`${helper} (${oneKind})`,
+		]);
 		expect(refused(`${dnsOnly}fetch("https://x.example");\n`)).toEqual([
 			`${helper} fetch`,
-			`${helper} (${alone})`,
+			`${helper} (${oneKind})`,
 		]);
 		for (const loading of [
 			'import("node:fs");\n',
@@ -270,12 +295,12 @@ describe("G26: the one starter forks declares, starting its helper as written", 
 			'require("node:fs");\n',
 			'import "./more.mjs";\n',
 		]) {
-			expect(refused(`${dnsOnly}${loading}`), loading).toContainEqual(`${helper} (${alone})`);
+			expect(refused(`${dnsOnly}${loading}`), loading).toContainEqual(`${helper} (${oneKind})`);
 		}
 		// Whole, past the word outbound, which names a few of its names; and not a helper's to reach.
 		expect(refused(`${dnsOnly}const m = await import("node:https");\n`)).toEqual([
 			`${helper} node:https`,
-			`${helper} (${alone})`,
+			`${helper} (${oneKind})`,
 		]);
 	});
 });
