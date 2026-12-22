@@ -18,6 +18,7 @@ How to run auth-provider 0.19: Redis, rotating keys, upgrading, and what to watc
 - [Passkey logins into a session](#passkey-logins-into-a-session)
 - [Resetting a subject's passkeys](#resetting-a-subjects-passkeys)
 - [Name resolution](#name-resolution)
+- [The TLS connection to a metadata document's host](#the-tls-connection-to-a-metadata-documents-host)
 - [Probes and alerts](#probes-and-alerts)
 - [Stopping](#stopping)
 
@@ -352,6 +353,15 @@ While the ledger cannot answer, every password login outside the exempt group an
 - **What is no fault.** A lookup answered with any system error code fails that lookup alone, with no `outbound.resolver_fault` and no helper restart; only a malformed answer is a fault.
 - **What it does not warn.** A helper is ended without a warning when no one waits on its lookups any more. Past 60 such ends in 60 seconds, the helper is kept, its places held until its lookups answer, and new lookups fail `busy` while no place is free, again without a warning.
 - **What callers log.** A lookup that fails shows in its caller's log as outbound's failure: `busy` where the pool has no helper ready or no place free, as well as past `max-concurrent`, and `unreachable` where a helper failed under it. A `busy` with no load behind it is a helper, not a limit to raise.
+
+## The TLS connection to a metadata document's host
+
+With `clients-cimd` composed, `outbound` makes the TLS connection to a document's host in a helper process of its own, started for that connection and ended with it, at the request's deadline at the latest.
+
+- **Size the task for it.** One runs at a time, a Node process of about 50 MB, beside the two of [Name resolution](#name-resolution); a fetch takes about 25 ms longer.
+- **Where no process may be started**, boot is refused at `clients-cimd`. Allow it, or do not compose `clients-cimd`: no setting makes the connection in the app's process.
+- **Where one does not start later**, or another document is being fetched, the fetch fails `busy`: the client id is none for that request and is not remembered as refused.
+- **It takes nothing of the app's environment** but `OPENSSL_CONF`, and trusts the authorities the app trusts.
 
 ## Probes and alerts
 
