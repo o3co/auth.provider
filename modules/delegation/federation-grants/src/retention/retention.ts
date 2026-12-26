@@ -20,14 +20,17 @@ export type Unlisting = ReturnType<typeof unlistingWith>;
 
 /**
  * A grant revoked for `reason` at `now`, without its credentials, and how long its record is then
- * kept: `retentionMs` past the earlier of the revocation and its end (its intent's, never
- * connected), so one revoked past its end is never kept longer for it.
+ * kept past the earlier of the revocation and its end: `retentionMs` once connected; never connected,
+ * its connection time as its record holds it (lodged to its intent's end), so a revocation never keeps
+ * it longer than its lodging did, nor one revoked past its end longer for it.
  */
 export function revocationWith(judge: Judge, retentionMs: number) {
 	return (grant: Grant, reason: "client" | "backstop", now: number) => {
-		const end = judge.endOf(grant) ?? grant.intent?.endsAt ?? now;
+		const connected = judge.endOf(grant);
+		const end = connected ?? grant.intent?.endsAt ?? grant.createdAt;
+		const keptMs = connected === undefined ? end - grant.createdAt : retentionMs;
 		const revoked: Grant = { ...withoutCredentials(grant), status: "revoked", reason };
-		return { grant: revoked, lifetimeMs: Math.max(1, Math.min(now, end) + retentionMs - now) };
+		return { grant: revoked, lifetimeMs: Math.max(1, Math.min(now, end) + keptMs - now) };
 	};
 }
 

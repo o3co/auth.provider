@@ -46,7 +46,7 @@
 - A refresh answers a limit for a 429, with `retry-after` where it is whole seconds in digits.
 - A refresh answers unavailable for a 5xx.
 - A refresh never hands on an id_token, which it does not check.
-- The session ends at `end-session-endpoint` with the id_token hint, return URI and state.
+- The session ends at `end-session-endpoint` with the id_token hint, return URI and state it is given.
 - Without `end-session-endpoint`, the browser goes to the return URI, or to Google's logout page, with the state.
 - An upstream that cannot be reached is unavailable.
 - Anything else that fails refuses, without the library's or Google's text.
