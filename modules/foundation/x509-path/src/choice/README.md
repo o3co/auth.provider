@@ -25,11 +25,11 @@ Internal module of `x509-path`: choosing the one chain a path is validated along
 - Bounds, the same for every caller but by its `maxIntermediates`, as each hands it a chain an outside party chose: at most 10 certificates sent, or `maxIntermediates` and one more where that is more (every intermediate a caller allows can be sent), 4 issuers to a certificate and 32 certificates entered; past any, no chain (`path`). No choice looks past `maxIntermediates` deep.
 - Signatures: at most 4 checked for each certificate a path may hold short of its anchor, the leaf and `maxIntermediates`, under sent and trusted keys alike: 20 at 4 intermediates, 28 at 6, 60 at the most, 14. Where a choice would check one more, no chain (`path`), though the next were the anchor's; a chain as deep as allowed needs one a certificate. Fixed, as a bound on work: it follows `maxIntermediates`, and 4 is the issuers one certificate may have.
 - Issuers come from what was sent, all of it, and from the trust, found by the certificate's issuer name's DER as written. Where those find no issuer in the trust, every trusted certificate is asked, in DER order, so one whose name is written in another string type is found as node compares names: at most the trust's size in `checkIssued` for each certificate entered.
-- To find an issuer, pkijs reads no extension's value. Where the name as written finds one in the trust, one whose name is in another string type is not looked for.
+- To find an issuer, pkijs reads no extension's value. Where the name as written finds one in the trust, one whose name is in another string type is not looked for; where it finds none, each of that name is checked as any issuer, within the signatures allowed.
 - Among the shallowest chains: those sent first, in the order sent, then the trust's, in DER order.
 - No modulus is capped: the costliest sent key is RSA of 16384 bits, OpenSSL's largest, with a 64-bit exponent.
 - Cost, against the platform's store and one root more, on the image a generated app builds on (`node:24.24-alpine`, OpenSSL 3.5.10), arm64, the most of 30 runs: every check allowed under 16384-bit keys 54 ms at 4 intermediates, 68 ms at 6 and 143 ms at 14; under P-521 21, 30 and 50 ms; an ordinary chain of two intermediates under 2 ms. With OpenSSL 4.1.1 (Node 26.15.1) on the same machine, 49, 68 and 139 ms, and 8, 10 and 17 ms. The cost test runs each and logs it.
-- That cost is of the checks: reading what was sent comes on top, by its bytes, which the caller bounds.
+- That cost is of the checks: reading what was sent comes on top, by its bytes, which the caller, or the TLS that took them, bounds.
 
 ## Depends on
 - node's `X509Certificate`; `pkijs`, `asn1js`; `x509-path`'s reading of DER

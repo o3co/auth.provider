@@ -90,8 +90,8 @@ function readOf(der: Uint8Array, keys: Keys, key = hex(der)): Read | "malformed"
 		x509,
 		signed: cert.signatureValue.valueBlock.valueHexView.byteLength,
 		// The names as written, byte for byte: what an issuer is indexed and found by.
-		subject: hex(cert.subject.toSchema().toBER(false)),
-		issuer: hex(cert.issuer.toSchema().toBER(false)),
+		subject: hex(cert.subject.valueBeforeDecode),
+		issuer: hex(cert.issuer.valueBeforeDecode),
 	};
 }
 
