@@ -12,7 +12,7 @@
 
 ## Invariants
 - Path: the one `x509-path` chooses toward the store (its self-signed certificates the anchors, the rest intermediates a peer may leave out), a sent issuer only under a key of bounded shape unless the store holds it (`x509-path`'s card), under rules beyond OpenSSL's: every certificate's extended key usage, where it has one, for server authentication; RSA of 2048 bits at least, EC on P-256, P-384 or P-521, anchor included; six intermediates at most.
-- A path refused is unconfirmed (`path`). Confirmed means this path alone: another, OpenSSL's among them, may differ.
+- A path refused is unconfirmed (`path`), as is a leaf whose key is of a kind `x509-path` does not read, or a chain past the signatures it checks: 28 at six intermediates. Confirmed means this path alone: another, OpenSSL's among them, may differ.
 - Each certificate on it but the anchor is checked by its issuer's CRL. No CRL distribution points: nothing to ask, good. Points unreadable: `malformed`; none for every reason by the issuer: `unsupported`; https alone: `https-only`; at no host listed: `unlisted`. Two plain http points at most are fetched.
 - An issuer's CRL comes through the internal module `fetching` (once for every check waiting, failures remembered, fetched again when due), fetched by the package's `crl-fetch` as signed material, through the proxy where one is set, and kept by the internal module `kept` (high-water marks, bounds), as their cards say.
 - A revocation other than a hold stands, by issuer and serial, though a later CRL leaves it out; a hold is asked again.
