@@ -91,9 +91,9 @@ export interface FirstBindingGate {
 	admits(ask: FirstBindingAsk): Promise<boolean>;
 	/**
 	 * Whether the gate may ask a proof of some subject in this deployment, read with no subject: what a
-	 * judgement that sees no subject's address goes by. Absent, such a judgement reads it as never asking.
+	 * judgement that sees no subject's address goes by. Only `false` says it never asks.
 	 */
-	readonly mayAsk?: () => boolean;
+	readonly mayAsk: () => boolean;
 }
 
 export const firstBindingGates = extensionPoint<FirstBindingGate>("mfa.first-binding-gates", {

@@ -6,7 +6,7 @@ import { listening } from "@mod/http";
 import http from "@mod/http/module";
 import { httpConfig, testRequest } from "@mod/http/testing";
 import httpServer from "@mod/http-server/module";
-import { assemble, defineModule, kernelConfig } from "@mod/kernel";
+import { assemble, defineModule, kernelConfig, type Module } from "@mod/kernel";
 import { quietRuntime, unavailableSwitch } from "@mod/kernel/testing";
 import gatesModule from "@mod/login-gates/module";
 import { type FactorStore, factorStore, proofSteps, type StoredFactors } from "@mod/mfa";
@@ -139,7 +139,8 @@ interface Call {
 type Settings = Partial<MfaSettings> & Partial<z.input<typeof section>>;
 const ownKeys = Object.keys(section.shape);
 
-export async function serve(settings: Settings = {}) {
+/** The package over its parts, with `extra` composed beside them. */
+export async function serve(settings: Settings = {}, extra: Module[] = []) {
 	const pick = (own: boolean) =>
 		Object.fromEntries(Object.entries(settings).filter(([k]) => ownKeys.includes(k) === own));
 	const input = {
@@ -163,6 +164,7 @@ export async function serve(settings: Settings = {}) {
 			backup,
 			step,
 			managementModule,
+			...extra,
 		],
 		config: {
 			...kernelConfig(),

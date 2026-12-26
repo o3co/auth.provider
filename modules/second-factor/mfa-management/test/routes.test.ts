@@ -1,4 +1,6 @@
+import { defineModule } from "@mod/kernel";
 import { takesUnused } from "@mod/kernel/testing";
+import { firstBindingGates } from "@mod/mfa-extensions";
 import { factorReading } from "@mod/mfa-reading";
 import { revocations } from "@mod/subject-revocation";
 import { describe, expect, it } from "vitest";
@@ -18,6 +20,11 @@ const posts = [
 	"/session/mfa/recovery-codes",
 ];
 const json = { json: true };
+
+/** A first-binding gate that may ask a proof of anyone, so a first binding stands behind it. */
+const askingGate = defineModule({ name: "asking-gate", replicaSafe: true, takes: [] }, (m) => [
+	m.contribute(firstBindingGates).by(() => ({ admits: async () => false, mayAsk: () => true })),
+]);
 
 /** The identifier of the factor of this kind, in an answer listing factors. */
 const idOf = (listed: { body: Record<string, unknown> }, kind: string) =>
@@ -151,6 +158,20 @@ describe("a session's own factors", () => {
 		for (const path of ["factors/remove", "recovery-codes"]) {
 			const none = await s.call("POST", `/session/mfa/${path}`, { factor_id: "x" });
 			expect([path, none.status, none.body.error]).toEqual([path, 403, "step_up_required"]);
+		}
+	});
+
+	it("holds a recent sign-in whose subject holds no counting factor where a first-binding gate may ask", async () => {
+		const s = await serve({}, [askingGate]);
+		await s.signIn("gil");
+		for (const path of posts) {
+			const held = await s.call("POST", path, { factor_id: "x", label: "desk" });
+			// mfa-entry's answer alone: no transaction, as no login is held.
+			expect([path, held.status, held.body]).toEqual([
+				path,
+				403,
+				{ error: "mfa_enrollment_required" },
+			]);
 		}
 	});
 

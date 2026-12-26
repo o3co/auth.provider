@@ -80,14 +80,14 @@ const owning = defineModule({ name: "proof-contact", replicaSafe: false, takes: 
 	})),
 ]);
 
-/** What each composed first-binding gate says of asking anyone, read the way a judgement with no subject reads it. */
-const gatesSay = contract<readonly (boolean | undefined)[]>("test.gates-say");
+/** What each composed first-binding gate says of asking anyone. */
+const gatesSay = contract<readonly boolean[]>("test.gates-say");
 const reading = defineModule(
 	{ name: "gates-reader", replicaSafe: true, takes: [firstBindingGates] },
 	(m) => [
 		m
 			.provide(gatesSay)
-			.by(async (c) => (await c.collect(firstBindingGates)).map((gate) => gate.mayAsk?.())),
+			.by(async (c) => (await c.collect(firstBindingGates)).map((gate) => gate.mayAsk())),
 	],
 );
 async function serve(mode?: "never" | "when-available" | "always", proofs = [owning]) {

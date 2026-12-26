@@ -10,7 +10,7 @@ const section = z.strictObject({
 		.enum(["never", "when-available", "always"])
 		.prefault("when-available")
 		.describe(
-			"Whether a first counting factor waits for a binding proof: never, when one is available, or always.",
+			"Whether a first counting factor, passkey or IdP link waits for a binding proof: never, when one is available, or always.",
 		),
 });
 
