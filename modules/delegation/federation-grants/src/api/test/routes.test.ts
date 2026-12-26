@@ -33,6 +33,21 @@ describe("the client routes", () => {
 		expect(status).toMatchObject({ status: "pending", sub: "alice", client_id: "worker" });
 	});
 
+	it("keeps a grant never connected for its connection time and as long again, then answers it as unknown, while a connected one stays", async () => {
+		const h = await harness();
+		const { id: connected } = await h.connected();
+		const lodged = await h.lodge({ sub: "alice" });
+		const id = String(lodged.json?.grant_id);
+		// connect-lifetime is 10m here: kept 20m from its lodging, and gone at its end.
+		h.advance(1_199_999);
+		expect((await h.grantCall(id, "status")).json).toMatchObject({ status: "pending" });
+		h.advance(1);
+		const gone = await h.grantCall(id, "status");
+		expect(gone).toEqual(await h.grantCall("unknown", "status"));
+		expect(gone).toMatchObject({ status: 404, json: { error: "grant_not_found" } });
+		expect((await h.grantCall(connected, "status")).status).toBe(200);
+	});
+
 	it("counts lodgings per client whatever the subject, and answers 429 past the limit", async () => {
 		const h = await harness({ settings: { lodges: 2 } });
 		expect((await h.lodge({ sub: "a" })).status).toBe(201);

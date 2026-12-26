@@ -11,7 +11,7 @@ Internal module of `rp-logout`: what a notice tells, kept apart once under its s
 ## Offers
 - `bodyOf` (a notice) → its body; `idOf` (a body) → its id; `bodyRead` (an id, a body) → the notice, `newer` (its id's, in a format this host does not know), or none.
 - `entryOf` (an id, a time) → an entry; `entryRead` (an entry) → its id and time, or none; `pendingOf` (a 0.19 notice) → its fields and wait, or none.
-- `keep` (the bodies, the queue, a notice, now, a time) → its entry, or `erased`; `move` (also the pending notices; a 0.19 notice; a new wait) → `moved`, `dropped` (past its time or unreadable, done and logged) or `withheld` (its subject erased, done, logged as `rp-logout.notice_unkept`, `told` false).
+- `keep` (the bodies, the queue, a notice, now, a time) → its entry, or `erased`; `move` (also the pending notices; a 0.19 notice; a new wait) → its entry, `dropped` (past its time or unreadable, done and logged) or `withheld` (its subject erased, done, logged as `rp-logout.notice_unkept`, `told` false).
 
 ## Invariants
 - A notice names the client, the session's handle and subject, the time it is given up (`notify-within` on `kernel`'s clock), its logout token's `jti` and, once a try failed, the time before which it is not tried again (on its entry); a 0.19 notice past that time is dropped and logged, and an entry whose body ended is done. Fields it does not know are left unread; one that does not read is dropped and logged.

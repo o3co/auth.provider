@@ -220,3 +220,37 @@ it("writes nothing to the 0.19 notices: a notice it keeps, or tries again, is an
 	});
 	expect([old, (await keptNotices(h)).length]).toEqual([[], 1]);
 });
+
+it("keeps one client's failing notices to wait only within its share, counted in parts of a day where notify-within is longer", async () => {
+	const h = await serve({ settings: { "notify-within": "7d", "notices-per-client": 1 } });
+	h.answering.answer = async () => 503;
+	for (const _ of [1, 2]) {
+		const { session } = await h.login();
+		await h.redeemed(session.id, "app");
+		await h.app.get(sessions).close(session.id);
+	}
+	const over = () => h.logs().filter((l) => l.event === "rp-logout.notice_over_share");
+	await until(() => h.sent.length >= 2 && over().length > 0);
+	expect([h.sent.length, (await keptNotices(h)).length]).toEqual([2, 1]);
+	expect(over()).toEqual([expect.objectContaining({ level: "warn", fields: { client: "app" } })]);
+});
+
+it("counts one client's share in a window as long as notify-within", async () => {
+	const h = await serve({ settings: { "notices-per-client": 1 } });
+	h.answering.answer = async () => 503;
+	const closed = async () => {
+		const { session } = await h.login();
+		await h.redeemed(session.id, "app");
+		await h.app.get(sessions).close(session.id);
+	};
+	await closed();
+	// Its entry replaced by one carrying a wait: the notice is counted.
+	for (let i = 0; i < 200 && !(await keptNotices(h)).some((k) => k.includes('"after"')); i++) {
+		await new Promise((r) => setTimeout(r, 10));
+	}
+	h.advance(3_600_000);
+	await closed();
+	const over = () => h.logs().filter((l) => l.event === "rp-logout.notice_over_share");
+	await until(() => h.sent.length >= 2 && over().length > 0);
+	expect([h.sent.length, over().length]).toEqual([2, 1]);
+});
