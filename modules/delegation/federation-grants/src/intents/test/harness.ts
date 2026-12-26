@@ -136,12 +136,7 @@ export async function intents(
 			...grantMore,
 		};
 		const connectMs = settings["connect-lifetime"] * 1000;
-		await stores.grants.create(
-			grant.id,
-			records.stored(grant),
-			connectMs + settings.retention * 1000,
-			grant.subject,
-		);
+		await stores.grants.create(grant.id, records.stored(grant), 2 * connectMs, grant.subject);
 		const link = `link-${grant.id}`;
 		const step = { format: 1, kind: "link", grant: grant.id, intent: intent.id } as const;
 		await stores.steps.create(link, records.storedStep(step), connectMs);

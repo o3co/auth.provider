@@ -1,6 +1,7 @@
 import { audit } from "@mod/audit";
 import type { BuildContext, Parts } from "@mod/kernel";
 import { loginGates, logins } from "@mod/login-gates";
+import { secondFactors } from "@mod/mfa-entry";
 import { factorReading } from "@mod/mfa-reading";
 import { type LockoutPolicy, lockouts, subjectLockouts } from "@mod/rate-limit";
 import { longestRecentMs, sessions } from "@mod/session";
@@ -42,7 +43,7 @@ export const gating = (m: Parts<Settings>) =>
 	}));
 
 /** What `partsIn` takes from the build context. */
-export const partsTakes = [sessions, logins, audit, ...transactionsTakes] as const;
+export const partsTakes = [sessions, logins, audit, secondFactors, ...transactionsTakes] as const;
 
 /** The parts the module binding factors takes, from the contracts this package pulls. */
 export async function partsIn(c: BuildContext<Settings>) {
@@ -58,6 +59,7 @@ export async function partsIn(c: BuildContext<Settings>) {
 		resume,
 		audit: await c.get(audit),
 		policy: policyOf(c.section),
+		binding: await c.get(secondFactors),
 	});
 }
 

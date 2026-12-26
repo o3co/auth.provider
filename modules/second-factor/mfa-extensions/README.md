@@ -15,7 +15,7 @@
   - `verify` (secret, state, proof, what the challenge kept → valid with the next state, a JSON value, optional amr and optional remaining / invalid / replayed).
 - `issuedWayBack` (a kind → whether it is a way back mfa issues itself, the recovery codes: it does not count and guessing cannot beat it; no subject begins one).
 - `AskedFrom` (a login with its stated email and whether the ledger vouches for it, or a session's handle): passed to kinds, proofs and gates unread.
-- `firstBindingGates`: asked by `begin`, with what the caller gave, while no counting factor is held; a gate refusing answers `binding-proof-required`.
+- `firstBindingGates`: asked by `begin`, with what the caller gave, while no counting factor is held; a gate refusing answers `binding-proof-required`. Its optional `mayAsk` tells whether it may ask a proof of anyone in the deployment; absent, a judgement that sees no subject reads it as never asking.
 - `secondFactorAmr` (`mfa`): the amr a proof adds when its kind adds a second factor (RFC 8176).
 - `witnessing` (at most one, two refusing boot): who tells, beside the store, that a subject enrolled; `mfa-witnessing` contributes it over the witness composed (its card holds the rules). `Asked`: where a standing is asked (`login`, `binding`, `credentials`). After a reset, `cleared` is given `after`, read anew each time: `counting` (a factor stands, written since), `none` (none written, the reset's write held), else `unsure`.
 

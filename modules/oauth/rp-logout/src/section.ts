@@ -15,6 +15,15 @@ export const section = z.strictObject({
 		.pipe(z.number().int().min(60).max(604_800))
 		.prefault("1d")
 		.describe("How long an undelivered back-channel notice is tried again, from 1m to 7d."),
+	"notices-per-client": z
+		.number()
+		.int()
+		.min(1)
+		.max(100_000)
+		.prefault(1000)
+		.describe(
+			"How many of one client's back-channel notices may wait to be tried again within `notify-within`, from 1 to 100000; past it, a notice the client fails is given up and logged with the client, leaving the queue to the others. Counted in a window of `notify-within`, or, where that is over a day, in each of its fewest equal parts of a day at most, each taking its part of this, rounded up; as a window starts at its first count, up to twice this may wait at once, or one notice more than the parts where that is more.",
+		),
 	"sweep-interval": setting
 		.duration("s")
 		.pipe(z.number().int().min(1).max(3600))

@@ -18,7 +18,7 @@ Internal module of `federation-grants`: erasing the credentials of grants no req
 - The revocation is judged outside the write and bound to the subject and the authorization it was judged on; a grant authorized again since is read and judged once more, and else left to the next pass.
 - A pass that cannot read a page stops (`federation-grants.sweep_incomplete`); the next starts again from the first. A grant it cannot sweep is counted (`federation-grants.sweep_failed`) and passed.
 - Every write is a change over the record as it is, so two hosts sweeping one grant write it once.
-- A pass reads every record kept (a grant lives its lifetime and 30 days more, to answer its state), and the boundary once or twice for each grant holding credentials, on every host: its cost grows with the grants kept and the hosts.
+- A pass reads every record kept (a grant once connected lives its lifetime and `retention` more, to answer its state; one never connected, its connection time and as long again), and the boundary once or twice for each grant holding credentials, on every host: its cost grows with the grants kept and the hosts.
 - A host whose clock runs ahead may lapse a grant early; another host then answers it as needing reauthorization, not as expired.
 - A correct reauthorization after a lapse may bring new credentials; the sweep leaves a grant not ended alone.
 - How soon credentials go is not bounded: while passes keep running, those of an ended grant go; with the store answering and a pass done within `sweep-interval`, about that long after the end.

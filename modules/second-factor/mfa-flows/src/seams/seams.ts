@@ -1,5 +1,6 @@
 import type { Audit } from "@mod/audit";
 import type { HttpRequest, HttpResponse } from "@mod/http";
+import type { SecondFactors } from "@mod/mfa-entry";
 import type { AskedFrom } from "@mod/mfa-extensions";
 import type { LockoutPolicy } from "@mod/rate-limit";
 import type { Session, Sessions } from "@mod/session";
@@ -93,6 +94,7 @@ export const flowPartsOf = (parts: {
 	readonly resume: ReturnType<typeof resumeOver>;
 	readonly audit: Pick<Audit, "record">;
 	readonly policy: LockoutPolicy;
+	readonly binding: Pick<SecondFactors, "mayBind">;
 }): FlowParts => ({
 	transactions: parts.transactions,
 	askedFrom,
@@ -109,7 +111,7 @@ export const flowPartsOf = (parts: {
 		proofOf: requests.proofOf,
 		postedTransaction: requests.postedTransaction,
 		revokedSince: requests.revokedSince,
-		managing: requests.managing,
+		managing: requests.managingBy(parts.binding),
 	},
 	lockout: { name: lockoutName, policy: parts.policy },
 });

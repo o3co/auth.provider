@@ -54,14 +54,15 @@ it("adds an entry only once the body is kept, created or there already, and none
 	expect(await p.listed(p.queue)).toEqual([entryOf(id)]);
 });
 
-it("moves a 0.19 notice to its body and an entry keeping its wait, then done; drops one past its time or unreadable", async () => {
+it("moves a 0.19 notice to its body and an entry keeping its wait, answering the entry, then done; drops one past its time or unreadable", async () => {
 	const p = placed();
 	const late = JSON.stringify({ ...notice, after: 7000, extra: true });
 	for (const one of [late, JSON.stringify({ ...notice, until: 1 }), "not a notice"]) {
 		await p.pending.add(one);
 	}
-	expect(await move(p, late, p.log.log, 5000)).toBe("moved");
-	expect(await p.listed(p.queue)).toEqual([entryOf(idOf(bodyOf(notice)), 7000)]);
+	const entry = entryOf(idOf(bodyOf(notice)), 7000);
+	expect(await move(p, late, p.log.log, 5000)).toEqual({ entry });
+	expect(await p.listed(p.queue)).toEqual([entry]);
 	expect(await move(p, JSON.stringify({ ...notice, until: 1 }), p.log.log, 5000)).toBe("dropped");
 	expect(await move(p, "not a notice", p.log.log, 5000)).toBe("dropped");
 	expect(await p.listed(p.pending)).toEqual([]);

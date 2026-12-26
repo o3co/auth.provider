@@ -21,7 +21,7 @@
 - Extension point `enrollmentFlow` (exactly one, boot refused otherwise): the handlers of `POST enrollment` and `POST enrollment/complete`, and the answer to a challenge in an enrollment's transaction. `mfa-enrollment` contributes it, coming wherever this package is composed.
 - Its lockout to `subjectLockouts` (`wiring`).
 - Its eraser `mfa-flows` (internal module `erasure`), contributed to `erasure-extensions`' `erasers`: a subject's transactions and permits fenced, its listings erased, through the stores' ports.
-- Contract `flowParts`, for the module binding factors: the transactions, the resume of a held login, recording through this package's declaration, the common answers, the request helpers, and the lockout's name and policy (`seams`' card).
+- Contract `flowParts`, for the module binding factors: transactions, a held login's resume, recording, the shared answers and request helpers, and the lockout (`seams`' card).
 - `./testing`: test configuration builders and the section's keys (`flowKeys`), and the store interfaces' contract tests for every implementation (see `transactions`' card).
 
 ## Deprecated
@@ -32,7 +32,7 @@
 - Boot is refused where no revocation follower goes by `mfa`'s `fenceFollower` (`mfa-revocation`): a binding begun before a revocation would bind.
 - Every POST declares `csrf`'s policy, then `rate-limit`'s requests per source, and takes a form or JSON body.
 - A login whose amr holds `mfa` (`mfa-extensions`' `secondFactorAmr`) passes the gate unasked, held to no lockout; for any other, the gate asks `mfa` what login requires: nothing lets the login through; a proof or a first enrollment starts a transaction and holds it.
-- What a POST names (by the body or a header, never a URL; a proof object as its JSON text) and the answers routes share: `requests`' card; a transaction that cannot be used, or whose subject was revoked since it started: `proof`'s. A transaction is tied to its browser by its own cookie (`transactions`).
+- What a POST names (by the body or a header, never a URL; a proof object as its JSON text), the answers routes share and a session's own enrolment's entry: `requests`' card; a transaction that cannot be used, or whose subject was revoked since it started: `proof`'s. A transaction is tied to its browser by its own cookie (`transactions`).
 - `GET transaction` naming none answers the browser's own transaction, whatever its purpose, by its cookie alone, with its identifier: the page a navigation lands on reads it so. No other route takes a transaction from the cookie alone.
 - A challenge sent is held sealed by `mfa`, and the next attempt takes it once; asking again voids it.
 - An attempt is used before the proof is judged, and success takes the transaction exactly once. A proof that cannot be judged (unavailable) is `503` and gives its attempt back. When `rate-limit` cannot settle a success once it is taken, the transaction stays spent and the answer is `503`. Lockout counts only kinds where guessing works; while locked out, even a correct proof gets `429`.
@@ -43,7 +43,7 @@
 - Transactions: one per identifier (256 random bits), kept for `transaction-lifetime`. Its needs say what the place must keep it through (a taken one coming back could finish a login twice); the wiring side meets them.
 
 ## Depends on
-- `kernel`, `http`, `cookies`, `request-source`, `csrf`, `session`, `login-gates`, `subject-revocation`, `rate-limit`, `audit`, `mfa` (composed with it; `proofSteps`, `fenceFollower`), `mfa-reading` (the reading and proving of factors), `mfa-extensions` (`secondFactorAmr`), `subject-attributes` (`vouches`), `erasure-extensions` (`erasers`, `ownerStopped`, the store ports' erasure types)
+- `kernel`, `http`, `cookies`, `request-source`, `csrf`, `session`, `login-gates`, `subject-revocation`, `rate-limit`, `audit`, `mfa` (composed with it; `proofSteps`, `fenceFollower`), `mfa-reading` (the reading and proving of factors), `mfa-entry` (`secondFactors`), `mfa-extensions` (`secondFactorAmr`), `subject-attributes` (`vouches`), `erasure-extensions` (`erasers`, `ownerStopped`, the store ports' erasure types)
 
 ## Vocabulary
 - Transaction: a short-lived record waiting for second-factor confirmation. Its purpose is login, login with a first enrollment, step-up, or enrollment.
