@@ -18,7 +18,7 @@ export const supportedOver = async (c: BuildContext<Settings>) =>
 
 /**
  * Refuses boot where the size or the timeout is above outbound's cap, naming the key, never a value,
- * or where outbound gives the names a document chooses no lookup.
+ * or where outbound gives the names a document chooses no lookup, or its host no connection.
  */
 const withinOutbound = async (c: BuildContext<Settings>) => {
 	const limits = await c.get(outboundLimits);
@@ -37,6 +37,15 @@ const withinOutbound = async (c: BuildContext<Settings>) => {
 						where: "clients-cimd",
 						reason:
 							"outbound resolves no name a metadata document chooses: set outbound.max-lookups to 2 or more (and, resolving in process, UV_THREADPOOL_SIZE to 4 or more)",
+					},
+				]
+			: []),
+		...((await limits.connectionsOf?.({ outsideChosen: true })) === 0
+			? [
+					{
+						where: "clients-cimd",
+						reason:
+							"outbound starts no helper process for the TLS connection to a metadata document's host: allow the app to start processes, or do not compose clients-cimd",
 					},
 				]
 			: []),
