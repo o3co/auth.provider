@@ -6,7 +6,8 @@
 	"kind": "foundation",
 	"network": "outbound",
 	"forks": {
-		"src/resolver-process/process.ts": "src/resolver-process/helper.mjs"
+		"src/resolver-process/process.ts": "src/resolver-process/helper.mjs",
+		"src/tls-process/process.ts": "src/tls-process/helper.mjs"
 	},
 	"exports": {
 		".": "./src/contract.ts",

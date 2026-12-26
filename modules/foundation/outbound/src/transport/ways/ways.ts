@@ -11,6 +11,7 @@ import {
 	OutboundUnavailable,
 } from "../../contract.ts";
 import { noteHandshake, peerChainOf, type Tls, tlsOf } from "../../tls/tls.ts";
+import { HelperGone, type TlsProcesses } from "../../tls-process/contract.ts";
 import type { Resolver, Route } from "../transport.ts";
 import { type Held, secured } from "./secured/secured.ts";
 
@@ -24,6 +25,8 @@ export const unavailable = (failure: OutboundFailure) => new OutboundUnavailable
 export const failedAs = (error: unknown, signal: AbortSignal) => {
 	if (isOutboundUnavailable(error)) return error;
 	if (signal.aborted) return unavailable("timeout");
+	// The helper's end tells nothing of the destination.
+	if (error instanceof HelperGone) return unavailable("busy");
 	const code = (error as { code?: unknown } | undefined)?.code;
 	return noteHandshake(
 		unavailable(code === "HPE_HEADER_OVERFLOW" ? "too-large" : "unreachable"),
@@ -127,6 +130,74 @@ async function here(
 	return { carry: { agent }, release: () => connection.destroy() };
 }
 
+/** Waits for an end, never past the deadline. */
+const endedBy = (ended: Promise<void>, signal: AbortSignal) =>
+	new Promise<void>((done) => {
+		if (signal.aborted) return done();
+		signal.addEventListener("abort", () => done(), { once: true });
+		ended.then(done);
+	});
+
+/** A connection made in a process of its own over a connected socket, once it may carry its request; `busy` where no place is free. A failure is thrown once the process has ended. */
+async function apart(
+	socket: Socket,
+	helpers: TlsProcesses,
+	peer: ReturnType<typeof tlsPeer>,
+	tls: Tls,
+	signal: AbortSignal,
+	how: Held,
+): Promise<Way> {
+	const made = helpers.over(socket, {
+		...peer,
+		options: tlsOf(tls),
+		chain: how.check !== undefined,
+	});
+	if (made === undefined) throw unavailable("busy");
+	const { stream } = made;
+	const gone = () => {
+		stream.destroy();
+		return endedBy(made.ended, signal);
+	};
+	try {
+		await secured(stream, made.chain, signal, how);
+	} catch (error) {
+		const failure = failedAs(error, signal);
+		await gone();
+		throw failure;
+	}
+	const agent = new TlsAgent({ keepAlive: false });
+	agent.createConnection = () => stream;
+	return { carry: { agent }, release: () => stream.destroy(), gone };
+}
+
+/** A connected socket to an address, none of its bytes read here. */
+const connected = (at: { host: string; port: number }, signal: AbortSignal) =>
+	new Promise<Socket>((opened, failed) => {
+		if (signal.aborted) return failed(unavailable("timeout"));
+		const socket = plainConnect(at);
+		socket.pause();
+		const late = () => socket.destroy(unavailable("timeout"));
+		signal.addEventListener("abort", late, { once: true });
+		// Kept for the socket's life: an error once connected is told as TLS is made over it.
+		socket.on("error", (error) => {
+			signal.removeEventListener("abort", late);
+			failed(failedAs(error, signal));
+		});
+		socket.once("connect", () => {
+			signal.removeEventListener("abort", late);
+			opened(socket);
+		});
+	});
+
+/** Who a certificate is checked for: an address, `host` as given, taking no server name; or a name. */
+const tlsPeer = (admitted: Admitted, literal: boolean, host = admitted.host) => ({
+	host,
+	...(literal ? {} : { servername: admitted.host }),
+});
+
+/** What TLS to the destination is held to, and the processes it is made in; in this one where none are given. */
+type Asked = Held & { readonly helpers?: TlsProcesses };
+
 /** What `Duplex.from` joins: node takes a pair of its own streams too, though its types name web streams alone. */
 type Pair = Parameters<typeof Duplex.from>[0];
 
@@ -143,7 +214,7 @@ function handed(socket: TLSSocket): Duplex {
 }
 
 /** How a request reaches its destination, and what to let go if it is never made. */
-interface Way {
+export interface Way {
 	readonly carry: { readonly agent: PlainAgent };
 	/** Where the request itself goes, the proxy's for one it carries in absolute form; else the destination. */
 	readonly to?: {
@@ -154,6 +225,8 @@ interface Way {
 		readonly headers: Readonly<Record<string, string>>;
 	};
 	readonly release: () => void;
+	/** Lets go of what the way holds apart, waiting on its end, never past the deadline; none where it holds nothing. */
+	readonly gone?: () => Promise<void>;
 }
 
 /**
@@ -190,22 +263,15 @@ async function viaProxy(
 	policy: Pick<Policy, "admitAddresses">,
 	signal: AbortSignal,
 	tls: Tls,
-	how: Held,
+	how: Asked,
 ): Promise<Way> {
 	const written = writtenAddress(admitted);
 	const literal = written !== undefined;
 	if (written !== undefined) policy.admitAddresses([written], admitted);
-	const tunnelled = await tunnel(route, admitted, signal);
-	return here(
-		tlsConnect({
-			socket: tunnelled,
-			host: admitted.host,
-			...(literal ? {} : { servername: admitted.host }),
-			...tlsOf(tls),
-		}),
-		signal,
-		how,
-	);
+	const socket = await tunnel(route, admitted, signal);
+	const peer = tlsPeer(admitted, literal);
+	if (how.helpers) return apart(socket, how.helpers, peer, tls, signal, how);
+	return here(tlsConnect({ socket, ...peer, ...tlsOf(tls) }), signal, how);
 }
 
 /** Directly, at the first of the checked addresses, on a one-off agent connecting there itself (a request's own lookup threw on a connect failing at once). */
@@ -215,7 +281,7 @@ async function atCheckedAddress(
 	policy: Pick<Policy, "admitAddresses">,
 	signal: AbortSignal,
 	tls: Tls,
-	how: Held,
+	how: Asked,
 ): Promise<Way> {
 	const checked = policy.admitAddresses(await addressesOf(admitted, resolve, signal), admitted);
 	const [address = ""] = checked;
@@ -226,11 +292,9 @@ async function atCheckedAddress(
 		return { carry: { agent }, release: () => {} };
 	}
 	const literal = isIP(admitted.host) !== 0;
-	return here(
-		tlsConnect({ ...at, ...(literal ? {} : { servername: admitted.host }), ...tlsOf(tls) }),
-		signal,
-		how,
-	);
+	const peer = tlsPeer(admitted, literal, literal ? address : admitted.host);
+	if (how.helpers) return apart(await connected(at, signal), how.helpers, peer, tls, signal, how);
+	return here(tlsConnect({ ...peer, ...at, ...tlsOf(tls) }), signal, how);
 }
 
 /**
@@ -245,7 +309,7 @@ export async function wayOf(
 	route: Route | undefined,
 	tls: Tls,
 	signal: AbortSignal,
-	how: Held & { readonly plainThroughProxy: boolean },
+	how: Asked & { readonly plainThroughProxy: boolean },
 ): Promise<Way> {
 	const proxied =
 		route !== undefined &&

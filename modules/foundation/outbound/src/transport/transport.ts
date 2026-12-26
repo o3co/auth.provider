@@ -4,7 +4,15 @@ import { request as tlsRequest } from "node:https";
 import { type Admitted, DestinationRefused, type Limits, type Policy } from "@mod/outbound-policy";
 import type { OutboundRequest, OutboundResponse } from "../contract.ts";
 import { type Tls, tlsOf } from "../tls/tls.ts";
-import { failedAs, type PeerCheck, unavailable, wayOf, writtenAddress } from "./ways/ways.ts";
+import type { TlsProcesses } from "../tls-process/contract.ts";
+import {
+	failedAs,
+	type PeerCheck,
+	unavailable,
+	type Way,
+	wayOf,
+	writtenAddress,
+} from "./ways/ways.ts";
 
 export type { PeerCheck } from "./ways/ways.ts";
 
@@ -73,6 +81,8 @@ export interface How {
 	readonly monotonic?: () => number;
 	/** Plain http the proxy carries, but to direct hosts: outbound's own CRL fetch alone asks it. */
 	readonly plainThroughProxy?: boolean;
+	/** Where TLS to the destination is made, in a process apart; in this one where none is given. */
+	readonly helpers?: TlsProcesses;
 }
 
 /**
@@ -88,15 +98,33 @@ export async function send(
 	route: Route | undefined,
 	tls: Tls,
 	deadlineOf: (ms: number) => AbortSignal = AbortSignal.timeout,
-	{ check, monotonic, plainThroughProxy = false }: How = {},
+	{ check, monotonic, plainThroughProxy = false, helpers }: How = {},
 ): Promise<OutboundResponse> {
 	const signal = deadlineOf(limits.timeoutMs);
 	const until = monotonic && { monotonic, at: monotonic() + limits.timeoutMs };
 	const way = await wayOf(admitted, resolve, policy, route, tls, signal, {
 		...(check ? { check } : {}),
 		...(until ? { until } : {}),
+		...(helpers ? { helpers } : {}),
 		plainThroughProxy,
 	});
+	try {
+		return await carried(admitted, request, limits, way, tls, signal);
+	} finally {
+		// What held a place gives it back before the answer is given, so the next request finds it.
+		await way.gone?.();
+	}
+}
+
+/** Sends the request by its way, and reads the answer. */
+async function carried(
+	admitted: Admitted,
+	request: OutboundRequest,
+	limits: Limits,
+	way: Way,
+	tls: Tls,
+	signal: AbortSignal,
+): Promise<OutboundResponse> {
 	const answer = await new Promise<IncomingMessage>((answered, failed) => {
 		let outgoing: ClientRequest;
 		try {

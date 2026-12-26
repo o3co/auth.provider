@@ -44,6 +44,10 @@ export interface PeerChain {
 	readonly sent: readonly Uint8Array[];
 }
 
+/** A chain from its certificates in order, the peer's first; none of none. */
+export const chainOf = ([leaf, ...sent]: readonly Uint8Array[]): PeerChain | undefined =>
+	leaf ? { leaf, sent } : undefined;
+
 /** The chain TLS has for its peer; none where it sent no certificate. */
 export function peerChainOf(socket: TLSSocket): PeerChain | undefined {
 	const raws: Uint8Array[] = [];
@@ -56,6 +60,5 @@ export function peerChainOf(socket: TLSSocket): PeerChain | undefined {
 		seen.add(cert.fingerprint256);
 		raws.push(new Uint8Array(cert.raw));
 	}
-	const [leaf, ...sent] = raws;
-	return leaf ? { leaf, sent } : undefined;
+	return chainOf(raws);
 }

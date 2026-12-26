@@ -30,6 +30,8 @@ export function crlFetchOf(
 		if (signal.aborted) return "aborted";
 		try {
 			const admitted = policy.admit(url, narrower, true);
+			// Never over TLS: a helper's one place may be held by the request this is for.
+			if (!admitted.plain) return "refused";
 			const proxied = route !== undefined && !route.direct(admitted.host);
 			const answer = await send(
 				admitted,
