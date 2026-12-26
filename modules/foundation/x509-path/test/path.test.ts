@@ -6,6 +6,7 @@ import type { PathRules } from "../src/path.ts";
 import { pathOf } from "../src/path.ts";
 import { signatureAlgorithms } from "../src/signatures/signatures.ts";
 import { ecKeys, hierarchy, issue, pssKeys, restated, rsaKeys } from "../src/testing.ts";
+import { brainpoolLeaf, curveAnchors } from "./fixtures/curves.ts";
 
 const now = Date.now();
 /** The rules a test gives, with the anchors its trust is made of. */
@@ -378,6 +379,21 @@ describe("the rules a caller chooses", () => {
 				policyOf([root.der], { purpose: { ekus: [serverAuth], on: "leaf" } }),
 			),
 		).toBe("path of 2");
+	});
+
+	it("refuses a path under an issuer's key on a curve the engine does not verify, an anchor's included, where no curve is given, and takes the leaf's own on any", async () => {
+		// Anchors alike, CAs all, but for their curve.
+		for (const curve of ["p256", "p384"] as const) {
+			const { anchor, leaf } = curveAnchors[curve];
+			expect(await reasonOf(leaf, [], policyOf([anchor]))).toBe("path of 2");
+		}
+		for (const curve of ["brainpool", "binaryCurve"] as const) {
+			const { anchor, leaf } = curveAnchors[curve];
+			expect(await reasonOf(leaf, [], policyOf([anchor]))).toBe("path");
+		}
+		expect(await reasonOf(brainpoolLeaf, [], policyOf([curveAnchors.p256.anchor]))).toBe(
+			"path of 2",
+		);
 	});
 
 	it("holds every certificate's extended key usage, anchor included, to the purposes where asked, and the leaf's alone otherwise", async () => {
