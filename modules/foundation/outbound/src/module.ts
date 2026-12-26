@@ -38,7 +38,7 @@ import { type ResolverPool, resolverPool } from "./resolver-process/contract.ts"
 import { noticesOver } from "./revocation/notices.ts";
 import { type Fetched, revocationOver, storeTrust, type Verdict } from "./revocation/revocation.ts";
 import { revocationSection, startWarnings } from "./revocation/settings.ts";
-import { peerChainOf, type Tls } from "./tls/tls.ts";
+import type { Tls } from "./tls/tls.ts";
 import {
 	type Lookup,
 	type PeerCheck,
@@ -308,10 +308,10 @@ function peerCheckOf(
 	});
 	const quiet = { warn: () => {}, debug: () => {} };
 	const notice = noticesOver(runtime.log ?? quiet, now, r["accept-unconfirmed"]);
-	return async (socket, signal) => {
+	return async (chainOf, signal) => {
 		let verdict: Verdict;
 		try {
-			const chain = peerChainOf(socket);
+			const chain = chainOf();
 			verdict = chain
 				? await revocation.check(chain.leaf, chain.sent, signal)
 				: { kind: "unconfirmed", reason: "path" };

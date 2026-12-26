@@ -4,11 +4,25 @@ import { type AddressInfo, connect, createServer as createRawServer, type Socket
 import { createServer as createTlsServer, type TLSSocket } from "node:tls";
 import { policyOf, policySettings } from "@mod/outbound-policy";
 import { testTlsOptions } from "@mod/tls-options/testing";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 // The package's contract first, as an app loads it: transport and credential import each other.
 import "../../contract.ts";
 import { authority, destination } from "../../../test/fixtures/certificates.ts";
-import { type Route, send } from "../transport.ts";
+import { type PeerCheck, type Route, send } from "../transport.ts";
+
+// The TLS connections this process opens, as node's own makes them.
+const app = vi.hoisted(() => ({ opened: [] as TLSSocket[] }));
+vi.mock("node:tls", async (original) => {
+	const real = await original<typeof import("node:tls")>();
+	return {
+		...real,
+		connect: (...args: Parameters<typeof real.connect>) => {
+			const socket = real.connect(...args);
+			app.opened.push(socket);
+			return socket;
+		},
+	};
+});
 
 const anyPublic = policyOf(policySettings.parse({ "allow-any-public": true }));
 const tls = { floor: testTlsOptions, ca: authority };
@@ -39,12 +53,12 @@ const unread = (socket: TLSSocket) =>
 	(
 		socket as unknown as { _handle?: { hasPendingRead?: () => boolean } }
 	)._handle?.hasPendingRead?.();
-const release = (app: TLSSocket) => {
+const release = (socket: TLSSocket) => {
 	holding = false;
 	for (const { to, chunk } of held.splice(0)) to.write(chunk);
 	const until = Date.now() + 500;
-	while (unread(app) === false && Date.now() < until) {}
-	return unread(app);
+	while (unread(socket) === false && Date.now() < until) {}
+	return unread(socket);
 };
 
 const listening = async (server: Server | ReturnType<typeof createRawServer>) => {
@@ -110,7 +124,7 @@ const route = (): Route => ({
 const sending = (
 	at: ReturnType<typeof admitted>,
 	way: Route | undefined,
-	check: (socket: TLSSocket, signal: AbortSignal) => Promise<void>,
+	check: PeerCheck,
 	monotonic?: () => number,
 ) =>
 	send(
@@ -139,11 +153,9 @@ it("makes its request on a TLS connection whose peer's post-handshake records wa
 		[relayed, undefined],
 		[api, route()],
 	] as const) {
-		let app: TLSSocket | undefined;
 		// The check holds the destination's bytes until some are held; the deadline, asked again
 		// after the check, as the connection goes to the request, lets them go.
-		const check = async (socket: TLSSocket, signal: AbortSignal) => {
-			app = socket;
+		const check: PeerCheck = async (_chain, signal) => {
 			holding = true;
 			while (held.length === 0 && !signal.aborted)
 				await new Promise((later) => setTimeout(later, 1));
@@ -151,7 +163,8 @@ it("makes its request on a TLS connection whose peer's post-handshake records wa
 		let asked = 0;
 		let waited: boolean | undefined;
 		const monotonic = () => {
-			if (++asked === 2 && app) waited = release(app);
+			const socket = app.opened.at(-1);
+			if (++asked === 2 && socket) waited = release(socket);
 			return 0;
 		};
 		const answer = await sending(admitted(port), way, check, monotonic);
@@ -163,22 +176,16 @@ it("makes its request on a TLS connection whose peer's post-handshake records wa
 
 it("answers a switch of protocols over TLS as unsupported, the connection let go and no error left unheard", async () => {
 	for (const way of [undefined, route()]) {
-		let app: TLSSocket | undefined;
-		const failing = sending(admitted(api, "/switch"), way, async (socket) => {
-			app = socket;
-		});
+		const failing = sending(admitted(api, "/switch"), way, async () => {});
 		await expect(failing).rejects.toMatchObject({ failure: "unsupported-answer" });
-		expect(await closed(app)).toBe(true);
+		expect(await closed(app.opened.at(-1))).toBe(true);
 	}
 });
 
 it("lets go of a TLS connection once its answer is read, though the destination keeps its side open", async () => {
 	for (const way of [undefined, route()]) {
-		let app: TLSSocket | undefined;
-		const answer = await sending(admitted(open), way, async (socket) => {
-			app = socket;
-		});
+		const answer = await sending(admitted(open), way, async () => {});
 		expect(answer.status).toBe(200);
-		expect(await closed(app)).toBe(true);
+		expect(await closed(app.opened.at(-1))).toBe(true);
 	}
 });

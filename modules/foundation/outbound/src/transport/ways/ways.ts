@@ -10,7 +10,7 @@ import {
 	type OutboundFailure,
 	OutboundUnavailable,
 } from "../../contract.ts";
-import { noteHandshake, type Tls, tlsOf } from "../../tls/tls.ts";
+import { noteHandshake, type PeerChain, peerChainOf, type Tls, tlsOf } from "../../tls/tls.ts";
 import type { Resolver, Route } from "../transport.ts";
 
 export const unbracketed = (host: string) => host.replace(/^\[(.*)\]$/, "$1");
@@ -108,8 +108,8 @@ async function tunnel(route: Route, admitted: Admitted, signal: AbortSignal) {
 	});
 }
 
-/** A check of the peer a TLS connection reached, waited on before any byte of a request goes on it. */
-export type PeerCheck = (socket: TLSSocket, signal: AbortSignal) => Promise<void>;
+/** A check of a TLS peer, waited on before any byte of a request goes: given what reads the peer's chain, throwing where it cannot. */
+export type PeerCheck = (chain: () => PeerChain | undefined, signal: AbortSignal) => Promise<void>;
 
 /** A request's deadline on the kernel's monotonic time: the time, and when the deadline falls. */
 interface Until {
@@ -141,7 +141,7 @@ async function secured(socket: TLSSocket, signal: AbortSignal, check?: PeerCheck
 			signal.removeEventListener("abort", aborted);
 			socket.off("close", closed);
 		});
-		await check?.(socket, signal);
+		await check?.(() => peerChainOf(socket), signal);
 		// Timers held back by the check get their turn; the deadline is then asked by the monotonic
 		// time, which a timer held back cannot pass.
 		await new Promise((later) => setTimeout(later, 0));

@@ -1,14 +1,29 @@
+import { X509Certificate } from "node:crypto";
 import { createServer as createPlainServer, type Server } from "node:http";
 import { createServer as createTlsServer } from "node:https";
 import { type AddressInfo, connect, type Socket } from "node:net";
 import type { TLSSocket } from "node:tls";
 import { policyOf, policySettings } from "@mod/outbound-policy";
 import { testTlsOptions } from "@mod/tls-options/testing";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 // The package's contract first, as an app loads it: transport and credential import each other.
 import "../../contract.ts";
 import { authority, destination } from "../../../test/fixtures/certificates.ts";
-import { type Route, send } from "../transport.ts";
+import { type PeerCheck, type Route, send } from "../transport.ts";
+
+// The TLS connections this process opens, as node's own makes them.
+const app = vi.hoisted(() => ({ opened: [] as TLSSocket[] }));
+vi.mock("node:tls", async (original) => {
+	const real = await original<typeof import("node:tls")>();
+	return {
+		...real,
+		connect: (...args: Parameters<typeof real.connect>) => {
+			const socket = real.connect(...args);
+			app.opened.push(socket);
+			return socket;
+		},
+	};
+});
 
 const anyPublic = policyOf(policySettings.parse({ "allow-any-public": true }));
 const tls = { floor: testTlsOptions, ca: authority };
@@ -67,7 +82,7 @@ const route = (): Route => ({
 const sending = (
 	way: Route | undefined,
 	timeoutMs: number,
-	check: (s: TLSSocket, signal: AbortSignal) => Promise<void>,
+	check: PeerCheck,
 	deadlineOf: (ms: number) => AbortSignal = AbortSignal.timeout,
 	monotonic?: () => number,
 ) =>
@@ -88,13 +103,13 @@ it("waits on the peer's check before any byte of the request goes, directly and 
 	for (const way of [undefined, route()]) {
 		checked = false;
 		const peers: string[] = [];
-		const answer = await sending(way, 2000, async (socket) => {
-			peers.push(String(socket.getPeerCertificate().subject.CN));
+		const answer = await sending(way, 2000, async (chain) => {
+			peers.push(new X509Certificate(chain()?.leaf ?? "").subject);
 			await new Promise((later) => setTimeout(later, 30));
 			checked = true;
 		});
 		expect(answer.status).toBe(200);
-		expect(peers).toEqual(["idp.example.test"]);
+		expect(peers).toEqual(["CN=idp.example.test"]);
 	}
 	expect(readAfterCheck).toEqual([true, true]);
 });
@@ -102,13 +117,13 @@ it("waits on the peer's check before any byte of the request goes, directly and 
 it("ends the connection at the deadline while the peer is checked, sending nothing", async () => {
 	const read = readAfterCheck.length;
 	for (const way of [undefined, route()]) {
-		let held: TLSSocket | undefined;
-		const failing = sending(way, 150, (socket, signal) => {
-			held = socket;
-			return new Promise((ended) => signal.addEventListener("abort", () => ended()));
-		});
+		const failing = sending(
+			way,
+			150,
+			(_chain, signal) => new Promise((ended) => signal.addEventListener("abort", () => ended())),
+		);
 		await expect(failing).rejects.toMatchObject({ failure: "timeout" });
-		expect(held?.destroyed).toBe(true);
+		expect(app.opened.at(-1)?.destroyed).toBe(true);
 	}
 	expect(readAfterCheck.length).toBe(read);
 });
@@ -116,13 +131,11 @@ it("ends the connection at the deadline while the peer is checked, sending nothi
 it("ends the connection at a deadline that came due while the check held its timer back, as work in hand does", async () => {
 	const read = readAfterCheck.length;
 	const before = received;
-	let held: TLSSocket | undefined;
 	// The deadline's timer cannot fire while the check holds the loop past it.
 	const failing = sending(
 		undefined,
 		30,
-		async (socket) => {
-			held = socket;
+		async () => {
 			const until = Date.now() + 100;
 			while (Date.now() < until) {}
 		},
@@ -130,7 +143,7 @@ it("ends the connection at a deadline that came due while the check held its tim
 		() => performance.now(),
 	);
 	await expect(failing).rejects.toMatchObject({ failure: "timeout" });
-	expect(held?.destroyed).toBe(true);
+	expect(app.opened.at(-1)?.destroyed).toBe(true);
 	expect(readAfterCheck.length).toBe(read);
 	// Not a byte of the request went, though the timer fired only after the check.
 	await new Promise((later) => setTimeout(later, 50));
