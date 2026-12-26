@@ -2,7 +2,7 @@ import { type Client, clients } from "@mod/clients";
 import { issuer } from "@mod/issuer";
 import { type BuildContext, type Clock, type Log, type Random, Unavailable } from "@mod/kernel";
 import { type Keys, keys } from "@mod/keys";
-import { DestinationRefused, type Outbound, outbound } from "@mod/outbound";
+import { DestinationRefused, isOutboundUnavailable, type Outbound, outbound } from "@mod/outbound";
 import type { Session } from "@mod/session";
 import {
 	bodyRead,
@@ -15,6 +15,7 @@ import {
 } from "../notice-body/notice-body.ts";
 import { registration } from "../registration/registration.ts";
 import type { Settings } from "../section.ts";
+import { type Share, shareFrom, shareTakes } from "../share/share.ts";
 import {
 	type NoticeBodies,
 	type NoticeQueue,
@@ -63,6 +64,8 @@ export interface NoticeParts {
 	readonly tokenSeconds: number;
 	/** How long a notice whose try failed waits before it is tried again. */
 	readonly retryMs: number;
+	/** Counts a client's notice against the client's share: `over`, `within` or `uncounted` (`share`). */
+	readonly share: Share;
 }
 
 /** OpenID Connect Back-Channel Logout 1.0 §2.4: the event a logout token carries. */
@@ -71,6 +74,11 @@ const logoutEvent = "http://schemas.openid.net/event/backchannel-logout";
 const delivered = (status: number) => status >= 200 && status < 300;
 /** A client that is busy or down may take it later; any other answer, §2.8's `400` among them, is final. */
 const mayRetry = (status: number) => status === 408 || status === 429 || status >= 500;
+/** The client's own answer asking to be tried again. */
+class AskedAgain extends Unavailable {}
+/** Whether a try failed on the client's side: its own answer, or no answer from it but for outbound's own load. */
+const clientsOwn = (error: unknown) =>
+	error instanceof AskedAgain || (isOutboundUnavailable(error) && error.failure !== "busy");
 
 export function noticesOver(p: NoticeParts) {
 	const tokenId = () => Buffer.from(p.random.bytes(16)).toString("base64url");
@@ -115,7 +123,7 @@ export function noticesOver(p: NoticeParts) {
 			return done();
 		}
 		if (delivered(answer)) return done();
-		if (mayRetry(answer)) throw new Unavailable("rp-logout");
+		if (mayRetry(answer)) throw new AskedAgain("rp-logout");
 		p.log.warn("rp-logout.backchannel_rejected", { client, status: String(answer) });
 		return done();
 	};
@@ -125,7 +133,16 @@ export function noticesOver(p: NoticeParts) {
 	 * notice alone, so every host failing it at once keeps the same one.
 	 */
 	const nextAfter = (fields: Fields) => (fields.after ?? fields.until - p.notifyMs) + p.retryMs;
-	/** A 0.19 notice: tried once its wait is over; a failed try moves it. TODO(0.22): goes with them. */
+	/** Counts the notice `entry` keeps waiting; over its client's share, gives it up: its body, logged, then it. */
+	const givenUp = async (client: string, entry: string): Promise<boolean> => {
+		if ((await p.share(client)) !== "over") return false;
+		const named = entryRead(entry);
+		if (named) await p.bodies.remove(named.id);
+		p.log.warn("rp-logout.notice_over_share", { client });
+		await p.queue.done(entry);
+		return true;
+	};
+	/** A 0.19 notice, tried once its wait is over; its client's failure moves it, counted if it had no wait. TODO(0.22): goes. */
 	const send = async (notice: string): Promise<void> => {
 		const fields = pendingOf(notice);
 		const done = () => p.pending.done(notice);
@@ -141,12 +158,16 @@ export function noticesOver(p: NoticeParts) {
 		try {
 			await attempt(fields, done);
 		} catch (error) {
-			// Moved to a body and an entry; where the store cannot, it stays as it was, for the next sweep.
+			// A failure on this side, or a move the store cannot make, leaves it as it was, beside any entry the move kept, for the next sweep.
+			if (!clientsOwn(error)) throw error;
 			const moved = await move(p, notice, p.log, p.clock.now(), nextAfter(fields)).catch(
 				() => undefined,
 			);
 			// Its subject erased, it is done: no notice is kept to count.
 			if (moved === "withheld") return;
+			if (typeof moved === "object" && fields.after === undefined) {
+				if (await givenUp(fields.client, moved.entry)) return;
+			}
 			throw error;
 		}
 	};
@@ -181,16 +202,20 @@ export function noticesOver(p: NoticeParts) {
 		try {
 			await attempt(fields, settle);
 		} catch (error) {
-			// Its entry replaced, kept before the old one goes; the body is never changed.
-			await p.queue
-				.add(
-					entryOf(
-						named.id,
-						nextAfter({ ...fields, ...(named.after ? { after: named.after } : {}) }),
-					),
-				)
+			// Failed on this side, it stays as it was; the client's replaces it, counted once both steps are done, or it stays, beside any replacement written.
+			if (!clientsOwn(error)) throw error;
+			const next = entryOf(
+				named.id,
+				nextAfter({ ...fields, ...(named.after ? { after: named.after } : {}) }),
+			);
+			const replaced = await p.queue
+				.add(next)
 				.then(done)
-				.catch(() => undefined);
+				.then(
+					() => true,
+					() => false,
+				);
+			if (replaced && named.after === undefined && (await givenUp(fields.client, next))) return;
 			throw error;
 		}
 	};
@@ -262,6 +287,7 @@ export const noticesTakes = [
 	noticeBodies,
 	noticeQueue,
 	sessionClients,
+	...shareTakes,
 ] as const;
 
 /** The notices, from the composition's contracts. */
@@ -282,5 +308,6 @@ export async function noticesFrom(c: BuildContext<Settings>): Promise<Notices> {
 		tokenSeconds: c.section["logout-token-lifetime"],
 		// At least a sweep apart, so the sweep after a failure never tries it again at once.
 		retryMs: c.section["sweep-interval"] * 1000,
+		share: await shareFrom(c),
 	});
 }

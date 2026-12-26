@@ -72,6 +72,7 @@ it("tries each notice once a sweep, a replaced entry met again in the same pass 
 		notifyMs: 86_400_000,
 		tokenSeconds: 300,
 		retryMs,
+		share: async () => "within",
 	});
 	await notices.sweep();
 	expect(sent).toHaveLength(20);

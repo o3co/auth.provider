@@ -660,6 +660,7 @@ From `@mod/rp-logout`.
 |---|---|---|---|---|---|---|
 | `rp-logout.remember-for` | string | `1d` |  |  |  | How long a session's clients are kept from a redemption, from 1m to 30d; at least as long as a session lives. |
 | `rp-logout.notify-within` | string | `1d` |  |  |  | How long an undelivered back-channel notice is tried again, from 1m to 7d. |
+| `rp-logout.notices-per-client` | integer (1–100000) | `1000` |  |  |  | How many of one client's back-channel notices may wait to be tried again within `notify-within`, from 1 to 100000; past it, a notice the client fails is given up and logged with the client, leaving the queue to the others. Counted in a window of `notify-within`, or, where that is over a day, in each of its fewest equal parts of a day at most, each taking its part of this, rounded up; as a window starts at its first count, up to twice this may wait at once, or one notice more than the parts where that is more. |
 | `rp-logout.sweep-interval` | string | `1m` |  |  |  | How often each host sweeps the kept notices, from 1s to 1h. |
 | `rp-logout.confirm-within` | string | `5m` |  |  |  | How long a logout that asks the person waits for them, from 1m to 15m: the request the logout carries to the confirmation, and the confirmation page. |
 | `rp-logout.logout-token-lifetime` | string | `5m` |  |  |  | How long a back-channel logout token lives, from 1m to 15m: each try makes its own, sent at once, so a notice tried again needs none longer. |
