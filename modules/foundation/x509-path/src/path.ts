@@ -22,7 +22,10 @@ export interface PathRules {
 	readonly signatureAlgorithms: readonly SignatureAlgorithm[];
 	/** The fewest bits an RSA key on the path, anchor included, may have. */
 	readonly minRsaBits: number;
-	/** The EC curves a key on the path, anchor included, may be on; any where none are given. */
+	/**
+	 * The EC curves a key on the path, anchor included, may be on. Where none are given, the leaf's own key
+	 * may be on any, and a key that signs on the path on P-256, P-384 or P-521, the curves the engine verifies.
+	 */
 	readonly ecCurves?: readonly EcCurve[];
 	/**
 	 * The purposes (extended key usage identifiers) one of which a certificate's extended key usage,

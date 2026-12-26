@@ -23,6 +23,20 @@
 		"@mod/users": "workspace:*",
 		"zod": "4.6.7"
 	},
+	"devDependencies": {
+		"@mod/cookies": "workspace:*",
+		"@mod/http-server": "workspace:*",
+		"@mod/login-gates": "workspace:*",
+		"@mod/mfa": "workspace:*",
+		"@mod/mfa-entry": "workspace:*",
+		"@mod/mfa-extensions": "workspace:*",
+		"@mod/mfa-store": "workspace:*",
+		"@mod/rate-limit": "workspace:*",
+		"@mod/seal": "workspace:*",
+		"@mod/session-requirements": "workspace:*",
+		"@mod/store": "workspace:*",
+		"@mod/subject-revocation": "workspace:*"
+	},
 	"peerDependencies": {
 		"vitest": "5.0.4"
 	},

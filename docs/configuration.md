@@ -418,7 +418,7 @@ From `@mod/mfa-binding-proof`.
 
 | Key | Type | Default | Required | Variable | Example | Description |
 |---|---|---|---|---|---|---|
-| `mfa-binding-proof.mode` | never \| when-available \| always | `when-available` |  |  |  | Whether a first counting factor waits for a binding proof: never, when one is available, or always. |
+| `mfa-binding-proof.mode` | never \| when-available \| always | `when-available` |  |  |  | Whether a first counting factor, passkey or IdP link waits for a binding proof: never, when one is available, or always. |
 
 ## mfa-email
 

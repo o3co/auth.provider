@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	type FactorKind,
+	type FirstBindingGate,
 	factorKinds,
 	firstBindingGates,
 	issuedWayBack,
@@ -33,5 +34,13 @@ describe("mfa-extensions", () => {
 		expect(issuedWayBack(kind(true, false))).toBe(false);
 		// A kind that says nothing of guessing is held to the stricter side, as mfa takes it: no issued way back.
 		expect(issuedWayBack({ counts: false } as unknown as FactorKind)).toBe(false);
+	});
+
+	it("holds a first-binding gate to say whether it may ask anyone", () => {
+		const admits = async () => true;
+		const asking: FirstBindingGate = { admits, mayAsk: () => true };
+		// @ts-expect-error a gate says whether it may ask anyone.
+		const silent: FirstBindingGate = { admits };
+		expect([asking.mayAsk(), silent.mayAsk]).toEqual([true, undefined]);
 	});
 });

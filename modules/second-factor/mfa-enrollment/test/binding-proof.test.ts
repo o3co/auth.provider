@@ -34,6 +34,15 @@ const contactProof = defineModule({ name: "contact-proof", replicaSafe: false, t
 		},
 	})),
 ]);
+/** A binding proof composed but available to no subject, as one asking for an address the subject lacks. */
+const absentProof = defineModule({ name: "absent-proof", replicaSafe: true, takes: [] }, (m) => [
+	m.contribute(bindingProofs).by(() => ({
+		name: "absent",
+		available: async () => false,
+		send: async () => ({ kind: "refused" as const }),
+		check: async () => false,
+	})),
+]);
 /** A counting kind that refuses to give a secret while `limited`. */
 const told = { limited: false };
 const toldKind = defineModule({ name: "kind-told", replicaSafe: false, takes: [] }, (m) => [
@@ -201,6 +210,56 @@ describe("a binding proof before a first factor", () => {
 		const entry = await s.app.get(sessions).enterFor(request, "credentials");
 		expect(entry.kind).toBe("entered");
 		expect(await s.app.get(factorManaging).rename("ora", factor, "a")).toBe("renamed");
+	});
+
+	/** The credentials entry of the session in the served browser, as a passkey's registration or an IdP's link enters. */
+	const entryOf = async (s: Served) => {
+		const cookie = `__Host-session=${s.jar().get("__Host-session") ?? ""}`;
+		const request = testRequest({ headers: new Map([["cookie", cookie]]) });
+		return s.app.get(sessions).enterFor(request, "credentials");
+	};
+
+	it("holds a session holding no factor short of changing credentials where a proof is composed, while its own first binding goes on behind the proof", async () => {
+		const s = await serve({}, [contactProof]);
+		await s.signIn("pia");
+		expect(await entryOf(s)).toEqual({
+			kind: "short",
+			requirement: "mfa",
+			answer: { error: "mfa_enrollment_required" },
+		});
+		const sent = contact.sent;
+		const asked = await s.call("POST", "/session/mfa/enrollment", { kind: "code" });
+		expect([asked.status, asked.body.error, contact.sent]).toEqual([
+			403,
+			"mfa_binding_proof_required",
+			sent + 1,
+		]);
+		expect((await boundOnProof(s, String(asked.body.transaction))).status).toBe(200);
+		expect((await entryOf(s)).kind).toBe("entered");
+	});
+
+	it("admits a recent sign-in to change credentials as before where no proof is composed", async () => {
+		const s = await serve();
+		await s.signIn("pia");
+		expect((await entryOf(s)).kind).toBe("entered");
+	});
+
+	it("binds a first factor without the proof where none is available to the subject, the session then asked a step-up, which admits it", async () => {
+		const s = await serve({}, [absentProof]);
+		const short = (error: string) => ({ kind: "short", requirement: "mfa", answer: { error } });
+		await s.signIn("quin");
+		expect(await entryOf(s)).toEqual(short("mfa_enrollment_required"));
+		// Bound without the proof, the factor counts from the next sign-in: the session is not raised.
+		const { secret, done } = await s.enrollCode("quin");
+		expect([done.status, await amrOf(s)]).toEqual([200, ["pwd"]]);
+		expect(await entryOf(s)).toEqual(short("step_up_required"));
+		const tx = String((await s.call("POST", "/session/mfa/step-up")).body.transaction);
+		const info = await s.call("GET", "/session/mfa/transaction", { transaction_id: tx });
+		const factors = info.body.factors as { id: string; kind: string }[];
+		const factor = factors.find((f) => f.kind === "code")?.id;
+		const proof = { transaction_id: tx, factor_id: factor, proof: `${secret}:1` };
+		expect((await s.call("POST", "/session/mfa/verify", proof)).status).toBe(200);
+		expect((await entryOf(s)).kind).toBe("entered");
 	});
 
 	it("writes no recovery codes when the session cannot be raised to show them", async () => {

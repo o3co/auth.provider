@@ -216,7 +216,7 @@ Secrets kept in stores (sealed transactions, secret hashes) are in each module's
 | `login-password.attempts` | `@mod/login-password` | `20` | raised, up to 100: more password guesses from one source in each window |
 | `mail-smtp.security` | `@mod/mail-smtp` | `"starttls"` | `none`: no TLS, so the relay's authentication and the mail go in the clear, to a loopback relay only |
 | `mail.accept-unsent` | `@mod/mail` | `false` | named so (`accept-*` and the like) |
-| `mfa-binding-proof.mode` | `@mod/mfa-binding-proof` | `"when-available"` | `never`: a first counting factor binds with no binding proof asked |
+| `mfa-binding-proof.mode` | `@mod/mfa-binding-proof` | `"when-available"` | `never`: a first counting factor, passkey or IdP link is added with no binding proof asked |
 | `mfa-email.adds-second-factor` | `@mod/mfa-email` | `false` | `true`: a code by mail meets a required second factor, so the mailbox does |
 | `mfa-flows.attempts-per-transaction` | `@mod/mfa-flows` | `5` | raised, up to 10: more second-factor guesses in one transaction |
 | `mfa-flows.lockout.backoff` | `@mod/mfa-flows` | `"15m"` | shortened: holds after failed second-factor guesses end sooner, so more guesses go through |

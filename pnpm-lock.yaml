@@ -2896,6 +2896,9 @@ importers:
       '@mod/mfa-entry':
         specifier: workspace:*
         version: link:../../second-factor/mfa-entry
+      '@mod/mfa-extensions':
+        specifier: workspace:*
+        version: link:../../second-factor/mfa-extensions
       '@mod/mfa-store':
         specifier: workspace:*
         version: link:../../templates/mfa-store
@@ -5407,6 +5410,43 @@ importers:
       zod:
         specifier: 4.6.7
         version: 4.6.7
+    devDependencies:
+      '@mod/cookies':
+        specifier: workspace:*
+        version: link:../../foundation/cookies
+      '@mod/http-server':
+        specifier: workspace:*
+        version: link:../../foundation/http-server
+      '@mod/login-gates':
+        specifier: workspace:*
+        version: link:../../identity/login-gates
+      '@mod/mfa':
+        specifier: workspace:*
+        version: link:../../second-factor/mfa
+      '@mod/mfa-entry':
+        specifier: workspace:*
+        version: link:../../second-factor/mfa-entry
+      '@mod/mfa-extensions':
+        specifier: workspace:*
+        version: link:../../second-factor/mfa-extensions
+      '@mod/mfa-store':
+        specifier: workspace:*
+        version: link:../../templates/mfa-store
+      '@mod/rate-limit':
+        specifier: workspace:*
+        version: link:../../foundation/rate-limit
+      '@mod/seal':
+        specifier: workspace:*
+        version: link:../../foundation/seal
+      '@mod/session-requirements':
+        specifier: workspace:*
+        version: link:../../identity/session-requirements
+      '@mod/store':
+        specifier: workspace:*
+        version: link:../../foundation/store
+      '@mod/subject-revocation':
+        specifier: workspace:*
+        version: link:../../identity/subject-revocation
 
   modules/upstream-login/federation-tokens:
     dependencies:
