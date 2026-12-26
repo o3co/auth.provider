@@ -252,18 +252,10 @@ export function outboundOver(
 			takesIpv4(settings["plain-ipv4"], admitted) ? 4 : undefined,
 		);
 		return requestPlace(() =>
-			send(
-				admitted,
-				sent,
-				limits,
-				resolving,
-				policy,
-				route,
-				checked,
-				deadlineOf,
-				check,
-				runtime.monotonic,
-			),
+			send(admitted, sent, limits, resolving, policy, route, checked, deadlineOf, {
+				...(check ? { check } : {}),
+				...(runtime.monotonic ? { monotonic: runtime.monotonic } : {}),
+			}),
 		);
 	};
 	return {

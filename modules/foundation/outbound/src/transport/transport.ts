@@ -66,6 +66,15 @@ async function bodyOf(answer: IncomingMessage, maxBytes: number, signal: AbortSi
 	return new Uint8Array(Buffer.concat(chunks));
 }
 
+/** What a request asks of its way beside where it goes. */
+export interface How {
+	readonly check?: PeerCheck;
+	/** The kernel's monotonic time, which holds a checked connection to the deadline; none, its signal alone. */
+	readonly monotonic?: () => number;
+	/** Plain http the proxy carries, but to direct hosts: outbound's own CRL fetch alone asks it. */
+	readonly plainThroughProxy?: boolean;
+}
+
 /**
  * Resolves once and connects only to a checked address, or through the route's proxy; one deadline
  * covers it all, body included. Over TLS, `check` is waited on before the request goes.
@@ -79,11 +88,7 @@ export async function send(
 	route: Route | undefined,
 	tls: Tls,
 	deadlineOf: (ms: number) => AbortSignal = AbortSignal.timeout,
-	check?: PeerCheck,
-	/** The kernel's monotonic time, which holds a checked connection to the deadline; none, its signal alone. */
-	monotonic?: () => number,
-	/** Plain http the proxy carries, but to direct hosts: outbound's own CRL fetch alone asks it. */
-	plainThroughProxy = false,
+	{ check, monotonic, plainThroughProxy = false }: How = {},
 ): Promise<OutboundResponse> {
 	const signal = deadlineOf(limits.timeoutMs);
 	const until = monotonic && { monotonic, at: monotonic() + limits.timeoutMs };

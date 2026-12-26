@@ -136,8 +136,7 @@ const sending = (
 		way,
 		tls,
 		AbortSignal.timeout,
-		check,
-		monotonic,
+		{ check, ...(monotonic ? { monotonic } : {}) },
 	);
 /** Whether the connection closed within a second. */
 const closed = (socket: TLSSocket | undefined) =>

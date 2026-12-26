@@ -40,9 +40,7 @@ export function crlFetchOf(
 				route,
 				tls,
 				(ms) => AbortSignal.any([signal, deadlineOf(ms)]),
-				undefined,
-				undefined,
-				true,
+				{ plainThroughProxy: true },
 			);
 			if (answer.status === 200) return answer.body;
 			if (proxied && refusedByProxy.has(answer.status)) return "proxy-refused";

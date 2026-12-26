@@ -95,8 +95,7 @@ const sending = (
 		way,
 		tls,
 		deadlineOf,
-		check,
-		monotonic,
+		{ check, ...(monotonic ? { monotonic } : {}) },
 	);
 
 it("waits on the peer's check before any byte of the request goes, directly and through the proxy's tunnel", async () => {
