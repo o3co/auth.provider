@@ -33,7 +33,7 @@ export interface Peer {
 export interface TlsProcesses {
 	/** A TLS connection over a connected socket, its process ended with the stream; none, the socket destroyed, where no place is free. The stream's errors are the caller's to hear from the call on. */
 	over(socket: Socket, peer: Peer): Apart | undefined;
-	/** Whether a helper starts here, told by starting one and ending it, in a place of its own. */
+	/** Whether a helper starts here, told by starting one and ending it, in the place a connection would take. */
 	starts(): Promise<boolean>;
 	/** Ends every process, waiting until each is seen to end; none is started after. */
 	stop(): Promise<void>;
@@ -50,6 +50,12 @@ interface Said {
 	readonly closed?: true;
 	readonly failed?: { readonly code?: string; readonly message?: string };
 }
+
+/** Whether a message is one a helper says; `secure` is read apart. */
+const isSaid = (message: unknown): message is Said =>
+	typeof message === "object" &&
+	message !== null &&
+	["string", "undefined"].includes(typeof (message as Said).data);
 
 const lost = () => Object.assign(new Error("the connection was lost"), { code: "ECONNRESET" });
 
@@ -88,7 +94,8 @@ class Carried extends Duplex {
 		this.#socket = socket;
 		let ended = false;
 		helper.on("message", (message) => {
-			const said = message as Said;
+			if (!isSaid(message) || (message.taken && this.#opened)) return this.#gone();
+			const said = message;
 			if (said.taken) {
 				// This copy is closed first: no byte of the peer's is read here, and its end is the helper's.
 				socket.destroy();
@@ -112,12 +119,15 @@ class Carried extends Duplex {
 		});
 		const gone = () => {
 			socket.destroy();
-			if (!this.destroyed && !this.#over) this.destroy(new HelperGone());
+			if (!this.#over) this.#gone();
 		};
 		helper.on("exit", gone);
 		helper.on("error", gone);
 		// A refused send is the helper gone, told by its exit.
 		helper.send({ take: true }, socket, () => {});
+	}
+	#gone() {
+		if (!this.destroyed) this.destroy(new HelperGone());
 	}
 	#secured(secure: unknown, wanted: boolean) {
 		if (this.destroyed) return;
@@ -217,7 +227,7 @@ export function tlsProcesses({
 				clearTimeout(late);
 				told(answer);
 			};
-			helper.on("message", (message) => say((message as Said).ready === true));
+			helper.on("message", (message) => say(isSaid(message) && message.ready === true));
 			helper.on("exit", () => say(false));
 			helper.on("error", () => say(false));
 		});

@@ -381,6 +381,22 @@ it("takes a helper saying the handshake is done in another shape, or twice, as g
 	}
 });
 
+it("takes any other message not of the helper's shape as the helper gone, throwing nothing", async () => {
+	serving = (socket) => socket.resume();
+	for (const odd of [null, 5, "x", { data: 5 }, { data: null }, { taken: true }]) {
+		const start = changed(asIs, (message, say) => {
+			say(message);
+			if (message.taken) say(odd);
+		});
+		const made = processesOver(start).over(await reached(), options);
+		if (made === undefined) throw new Error("no place");
+		expect(await errorOf(made.stream), JSON.stringify(odd)).toBeInstanceOf(HelperGone);
+		await made.ended;
+	}
+	const silly = changed(asIs, (_message, say) => say(null));
+	expect(await processesOver(silly).starts()).toBe(false);
+});
+
 it("reads nothing a peer says first until this side writes", async () => {
 	serving = (socket) => {
 		socket.write("first");

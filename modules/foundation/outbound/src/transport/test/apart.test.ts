@@ -342,6 +342,26 @@ it.each(ways)(
 	},
 );
 
+it.each(ways)(
+	"tells a process ended on its own from a connection lost %s while the answer is read",
+	async (_, way) => {
+		const ends: [string, () => unknown][] = [
+			["busy", () => process.kill(started.at(-1)?.pid ?? 0, "SIGKILL")],
+			["unreachable", () => [...open].map((socket) => socket.resetAndDestroy())],
+		];
+		for (const [failure, end] of ends) {
+			read = 0;
+			const failing = sending(ports.api, way(), { path: "/trickle" });
+			failing.catch(() => {});
+			await vi.waitFor(() => expect(read).toBe(1), 3000);
+			// The answer's first byte reaches this side.
+			await waiting(100);
+			end();
+			await expect(failing).rejects.toMatchObject({ failure });
+		}
+	},
+);
+
 it("ends the process of a request that cannot be made", async () => {
 	const request = { headers: { "x-broken": "a\r\nb" } };
 	await expect(sending(ports.api, undefined, { request })).rejects.toThrow();

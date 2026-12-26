@@ -2,7 +2,7 @@ import { lookup as resolveName } from "node:dns/promises";
 import { type ClientRequest, type IncomingMessage, request as plainRequest } from "node:http";
 import { request as tlsRequest } from "node:https";
 import { type Admitted, DestinationRefused, type Limits, type Policy } from "@mod/outbound-policy";
-import type { OutboundRequest, OutboundResponse } from "../contract.ts";
+import { isOutboundUnavailable, type OutboundRequest, type OutboundResponse } from "../contract.ts";
 import { type Tls, tlsOf } from "../tls/tls.ts";
 import type { TlsProcesses } from "../tls-process/contract.ts";
 import {
@@ -58,7 +58,13 @@ export const decided: ReadonlySet<string> = new Set([
 const callerHeaders = (headers: Readonly<Record<string, string>> = {}) =>
 	Object.fromEntries(Object.entries(headers).filter(([name]) => !decided.has(name.toLowerCase())));
 
-async function bodyOf(answer: IncomingMessage, maxBytes: number, signal: AbortSignal) {
+/** The answer's body, cut at `maxBytes`; `lost` tells what ended its connection, which the answer itself does not. */
+async function bodyOf(
+	answer: IncomingMessage,
+	maxBytes: number,
+	signal: AbortSignal,
+	lost: () => unknown,
+) {
 	const chunks: Buffer[] = [];
 	let size = 0;
 	try {
@@ -69,7 +75,7 @@ async function bodyOf(answer: IncomingMessage, maxBytes: number, signal: AbortSi
 		}
 	} catch (error) {
 		answer.destroy();
-		throw failedAs(error, signal);
+		throw failedAs(isOutboundUnavailable(error) ? error : (lost() ?? error), signal);
 	}
 	return new Uint8Array(Buffer.concat(chunks));
 }
@@ -125,6 +131,7 @@ async function carried(
 	tls: Tls,
 	signal: AbortSignal,
 ): Promise<OutboundResponse> {
+	let lost: unknown;
 	const answer = await new Promise<IncomingMessage>((answered, failed) => {
 		let outgoing: ClientRequest;
 		try {
@@ -157,7 +164,10 @@ async function carried(
 			socket.destroy();
 			failed(unavailable("unsupported-answer"));
 		});
-		outgoing.on("error", (error) => failed(failedAs(error, signal)));
+		outgoing.on("error", (error) => {
+			lost ??= error;
+			failed(failedAs(error, signal));
+		});
 		// An abort is an error first, so a close alone is the connection lost.
 		outgoing.on("close", () => failed(unavailable("unreachable")));
 		outgoing.end(request.body);
@@ -172,7 +182,7 @@ async function carried(
 		answer.destroy();
 		throw unavailable("unsupported-answer");
 	}
-	const body = await bodyOf(answer, limits.maxBytes, signal);
+	const body = await bodyOf(answer, limits.maxBytes, signal, () => lost);
 	const headers = new Map<string, string>();
 	for (const [name, value] of Object.entries(answer.headers)) {
 		if (value !== undefined) headers.set(name, Array.isArray(value) ? value.join(", ") : value);

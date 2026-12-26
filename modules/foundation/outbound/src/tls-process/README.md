@@ -10,7 +10,7 @@ Internal module of `outbound`: a TLS connection made in a helper process of its 
 - Which connections are made here, connecting, the proxy's tunnel, the peer's check and the deadline: `ways`'. HTTP: `transport`'s. What this process trusts: `trust`. How many at once, and when to stop: the package's. The options a connection is held to: `tls`.
 
 ## Offers
-- `tlsProcesses` (`size`, the helpers at once): `over(socket, peer)`, the stream of the plaintext, `chain`, what reads the peer's chain, and `ended`, its helper's end seen, or none, the socket destroyed, where no place is free or it is stopped; `starts`, whether a helper starts, told by starting one in a place of its own and ending it, once however often asked at a time; `stop`.
+- `tlsProcesses` (`size`, the helpers at once): `over(socket, peer)`, the stream of the plaintext, `chain`, what reads the peer's chain, and `ended`, its helper's end seen, or none, the socket destroyed, where no place is free or it is stopped; `starts`, whether a helper starts, told by starting one in the place a connection would take and ending it, once however often asked at a time; `stop`.
 - `Peer` (`host`, `servername`, `options` as `tls` gives them, `chain`, whether the peer's chain is wanted). `HelperGone`: the stream's error where no process started or it ended on its own, telling nothing of the peer.
 
 ## Invariants
@@ -22,7 +22,7 @@ Internal module of `outbound`: a TLS connection made in a helper process of its 
 - A failure of the connection is the stream's error, with node's code and message; a connection closed before the peer's end is `ECONNRESET`.
 - The stream says `secureConnect` once, as the first handshake ends; a later one is not told.
 - Where the chain is wanted, the helper reads it as `peerChainOf` does (a test holds the two alike) and hands it over as DER, 128 KiB at most, all certificates together. One it cannot read, or past that, is not handed over: `chain` throws, and the connection stands. Reading what the certificates say is the caller's.
-- A helper that says the handshake is done in another shape, past that bound or twice is `HelperGone`. The bound is on what is read from the message, not on the message.
+- A message that is no object, data that is no string, a chain of another shape or past that bound, and the socket taken or the handshake done said twice are a helper broken, `HelperGone`: none throws here. The bound is on what is read from the message, not on the message.
 - The peer's plaintext is read only once this side has written, so a peer that speaks first waits in TCP, not in this process.
 - One chunk at a time is on its way, 64 KiB at most to the helper, so its heap never fills with a body or an answer. No credential reaches it but in the request's own bytes.
 - `stop` kills every helper, waits until each is seen to end, and none is started after.
