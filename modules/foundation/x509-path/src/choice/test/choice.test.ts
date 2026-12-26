@@ -1,6 +1,7 @@
 import { type KeyObject, X509Certificate } from "node:crypto";
 import { getCACertificates } from "node:tls";
 import * as asn1js from "asn1js";
+import * as pkijs from "pkijs";
 import { describe, expect, it, vi } from "vitest";
 import {
 	ecKeys,
@@ -113,6 +114,60 @@ describe("choosing a path", () => {
 		expect(pickOf(await issue({ cn: "leaf", by: other }), [other], [root])).toBe("path");
 	});
 
+	it("reads no extension's value, of the leaf, of one sent or of the trust: an issuer is found by its name", async () => {
+		const root = await issue({ cn: "root", ca: true, keyIds: true });
+		const intermediate = await issue({ cn: "intermediate", by: root, ca: true, keyIds: true });
+		const leaf = await issue({ cn: "leaf", by: intermediate, keyIds: true });
+		const read = vi.spyOn(pkijs.Extension.prototype, "parsedValue", "get");
+		try {
+			expect(pickOf(leaf, [intermediate], [root])).toBe("leaf > intermediate > root");
+			expect(read).not.toHaveBeenCalled();
+		} finally {
+			read.mockRestore();
+		}
+	});
+	it("enters 32 certificates at most: past them no path, though the next one's issuer were an anchor and checks were left", async () => {
+		const root = await issue({ cn: "root", ca: true });
+		// A tree the trust holds: each certificate has issuers of one name and key, told apart by the name above each.
+		const trusted: Issued[] = [];
+		const under = async (cn: string, count: number, above: (at: number) => Issued) => {
+			const keys = await ecKeys();
+			const made = await Promise.all(
+				Array.from({ length: count }, (_, at) => issue({ cn, keys, ca: true, by: above(at) })),
+			);
+			trusted.push(...made);
+			return made[0] as Issued;
+		};
+		/** Entered: the leaf, 4, 16 and as many of the third level as `last` names, 4 to each issuer but the last. */
+		const entering = async (last: number) => {
+			trusted.length = 0;
+			const thirds: Issued[] = [];
+			for (let at = 0; at < 3; at += 1) {
+				thirds.push(await under(`third ${at}`, at < 2 ? 4 : last, () => root));
+			}
+			const ends = await issue({ cn: "end", ca: true });
+			const seconds: Issued[] = [];
+			for (let at = 0; at < 4; at += 1) {
+				seconds.push(
+					await under(`second ${at}`, 4, (i) => (at === 0 ? (thirds[i] ?? ends) : ends)),
+				);
+			}
+			const first = await under("first", 4, (at) => seconds[at] as Issued);
+			const leaf = await issue({ cn: "leaf", by: first });
+			const trust = trustOf({
+				anchors: [root.der],
+				intermediates: trusted.map((one) => one.der),
+				selfSignedAnchorsOnly: false,
+			});
+			let kind = "";
+			const checks = checksUnder(() => {
+				kind = chosen(leaf.der, [], trust, 14).kind;
+			}).length;
+			return { kind, checks };
+		};
+		expect(await entering(3)).toEqual({ kind: "chain", checks: 32 });
+		expect(await entering(4)).toEqual({ kind: "path", checks: 32 });
+	});
 	it("ends on a cycle of two issuers with no anchor, and takes the root a cycle also reaches", async () => {
 		const root = await issue({ cn: "R", ca: true });
 		const y = await issue({ cn: "Y", ca: true });

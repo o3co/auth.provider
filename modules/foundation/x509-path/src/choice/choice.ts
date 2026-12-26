@@ -1,7 +1,7 @@
 import { type KeyObject, X509Certificate } from "node:crypto";
 import * as asn1js from "asn1js";
 import * as pkijs from "pkijs";
-import { decoded, oid, parsedExtension } from "../der.ts";
+import { decoded } from "../der.ts";
 
 /** The most sent short of a path's intermediates, issuers to one certificate, certificates looked at, and intermediates. */
 const most = { sent: 10, edges: 4, looked: 32, intermediates: 14 } as const;
@@ -14,8 +14,6 @@ interface Read {
 	readonly signed: number;
 	readonly subject: string;
 	readonly issuer: string;
-	readonly ski?: string;
-	readonly aki?: string;
 }
 
 /** A certificate an issuer may be: read, the public key its signatures are checked under, and an RSA modulus's octets. */
@@ -86,8 +84,6 @@ function readOf(der: Uint8Array, keys: Keys, key = hex(der)): Read | "malformed"
 	} catch {
 		return "malformed";
 	}
-	const ski = parsedExtension<asn1js.OctetString>(cert, oid.subjectKeyIdentifier);
-	const aki = parsedExtension<pkijs.AuthorityKeyIdentifier>(cert, oid.authorityKeyIdentifier);
 	return {
 		der,
 		key,
@@ -96,8 +92,6 @@ function readOf(der: Uint8Array, keys: Keys, key = hex(der)): Read | "malformed"
 		// The names as written, byte for byte: what an issuer is indexed and found by.
 		subject: hex(cert.subject.toSchema().toBER(false)),
 		issuer: hex(cert.issuer.toSchema().toBER(false)),
-		...(ski instanceof asn1js.OctetString ? { ski: hex(ski.valueBlock.valueHexView) } : {}),
-		...(aki?.keyIdentifier ? { aki: hex(aki.keyIdentifier.valueBlock.valueHexView) } : {}),
 	};
 }
 
@@ -107,7 +101,7 @@ export type Trust = { readonly [trusted]: true };
 
 /**
  * What a trust holds: its anchors' keys, every certificate by its key, and those whose public key node
- * reads indexed by key identifier and subject.
+ * reads indexed by subject.
  */
 interface Held {
 	readonly anchors: ReadonlySet<string>;
@@ -115,18 +109,15 @@ interface Held {
 	readonly byKey: ReadonlyMap<string, Candidate | undefined>;
 	/** Every certificate, in DER order: asked in turn where the index finds no issuer. */
 	readonly all: readonly Candidate[];
-	readonly bySki: ReadonlyMap<string, readonly Candidate[]>;
 	readonly bySubject: ReadonlyMap<string, readonly Candidate[]>;
 }
 
 const byDer = (a: Read, b: Read) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
 
-const indexed = (all: readonly Candidate[], keyOf: (read: Candidate) => string | undefined) => {
+/** The certificates by subject, each name's in the order given. */
+const bySubjectOf = (all: readonly Candidate[]) => {
 	const index = new Map<string, Candidate[]>();
-	for (const read of all) {
-		const key = keyOf(read);
-		if (key !== undefined) index.set(key, [...(index.get(key) ?? []), read]);
-	}
+	for (const read of all) index.set(read.subject, [...(index.get(read.subject) ?? []), read]);
 	return index;
 };
 
@@ -165,8 +156,7 @@ export function trustOf(given: {
 		anchors: new Set(anchors.map((anchor) => anchor.key)),
 		byKey,
 		all,
-		bySki: indexed(all, (one) => one.ski),
-		bySubject: indexed(all, (one) => one.subject),
+		bySubject: bySubjectOf(all),
 	});
 	return held as unknown as Trust;
 }
@@ -235,11 +225,7 @@ export function chosen(
 			return issuers;
 		};
 		const sentIssuers = issuing(offered);
-		const found = [
-			...(node.aki ? (trust.bySki.get(node.aki) ?? []) : []),
-			...(trust.bySubject.get(node.issuer) ?? []),
-		].sort(byDer);
-		const indexedIssuers = sentIssuers && issuing(found);
+		const indexedIssuers = sentIssuers && issuing(trust.bySubject.get(node.issuer) ?? []);
 		// The index matches a name's DER as written; where it finds none, every one is asked, as node
 		// compares names (another string type, say).
 		const trusted = indexedIssuers?.length === 0 ? issuing(trust.all) : indexedIssuers;
