@@ -150,7 +150,9 @@ export function lodgingWith({
 			rotations: { from: now, count: 0 },
 		};
 		const connectMs = settings["connect-lifetime"] * 1000;
-		const keptMs = connectMs + settings.retention * 1000;
+		// Kept its connection time and as long again, for a callback still at the upstream and a status
+		// asked after the browser's return; a connection keeps it longer (the callback's rewrite).
+		const keptMs = 2 * connectMs;
 		// A subject erased here is one no intent is lodged for: refused, naming it nowhere.
 		if ((await p.grants.create(grant.id, records.stored(grant), keptMs, subject)) === "erased") {
 			const withheld = { client: client.id, outcome: "subject_unknown", withheld: "erased" };

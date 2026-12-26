@@ -89,6 +89,11 @@ export interface FirstBindingAsk {
 /** Whether a first counting factor may begin; a gate refusing answers `binding-proof-required`. */
 export interface FirstBindingGate {
 	admits(ask: FirstBindingAsk): Promise<boolean>;
+	/**
+	 * Whether the gate may ask a proof of some subject in this deployment, read with no subject: what a
+	 * judgement that sees no subject's address goes by. Absent, such a judgement reads it as never asking.
+	 */
+	readonly mayAsk?: () => boolean;
 }
 
 export const firstBindingGates = extensionPoint<FirstBindingGate>("mfa.first-binding-gates", {
