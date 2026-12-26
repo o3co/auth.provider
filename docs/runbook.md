@@ -422,7 +422,7 @@ With `clients-cimd` composed, `outbound` makes the TLS connection to a document'
 - **Where no process may be started**, boot is refused at `clients-cimd`. Allow it, or do not compose `clients-cimd`: no setting makes the connection in the app's process.
 - **Where one does not start later**, is ended by the system (out of memory, for one), or another document is being fetched, the fetch fails `busy`: the client id is none for that request and is not remembered as refused.
 - **The one place is held through the check of the host's certificate** where `outbound.revocation.hosts` is listed, a CRL's fetch among it: a CRL host that answers slowly holds up the other documents, until the request's deadline.
-- **It takes nothing of the app's environment** but `OPENSSL_CONF`, `SSL_CERT_FILE`, `SSL_CERT_DIR` and `NODE_EXTRA_CA_CERTS`, and trusts the authorities the app trusts.
+- **It takes nothing of the app's environment** but `OPENSSL_CONF`, `SSL_CERT_FILE`, `SSL_CERT_DIR` and `NODE_EXTRA_CA_CERTS`, and trusts the authorities the app trusts. An OpenSSL provider found through `OPENSSL_MODULES`, and node's own flags but `--use-openssl-ca`, do not reach it.
 
 ## Probes and alerts
 
