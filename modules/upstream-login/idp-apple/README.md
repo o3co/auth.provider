@@ -51,7 +51,7 @@
 - A refresh answers a limit for a 429, with `retry-after` where it is whole seconds in digits.
 - A refresh answers unavailable for a 5xx.
 - A refresh never hands on an id_token, which it does not check.
-- The upstream session can be ended only where `end-session-endpoint` is given, with the id_token hint, return URI and state.
+- The upstream session can be ended only where `end-session-endpoint` is given, with the id_token hint, return URI and state it is given.
 - An upstream that cannot be reached is unavailable.
 - Anything else that fails refuses, without the library's or Apple's text.
 
