@@ -310,17 +310,20 @@ it("boots without a proxy, and refuses a destination before sending", async () =
 	).rejects.toMatchObject({ reason: "special-address" });
 });
 
-it("answers at boot where a request is cut, as fetch cuts it: the caps narrowed, never widened", async () => {
+it("answers at boot where a request is cut, as fetch cuts it: the caps narrowed, never widened; and how many connections a caller may hold, one to a host an outside party chose, told by a process that started", async () => {
 	onlyProxy();
-	const limits = (
-		await boot({ "allow-any-public": true, timeout: "2s", "max-response-size": "1KiB" })
-	).get(outboundLimits);
+	const app = await boot({ timeout: "2s", "max-response-size": "1KiB", "max-concurrent": 5 });
+	const limits = app.get(outboundLimits);
 	expect(limits.of()).toEqual({ timeoutMs: 2000, maxBytes: 1024 });
 	expect(limits.of({ timeoutMs: 500, maxBytes: 99_999 })).toEqual({
 		timeoutMs: 500,
 		maxBytes: 1024,
 	});
 	expect(() => limits.of({ timeoutMs: 0 })).toThrow(RangeError);
+	const held = [limits.connectionsOf?.(), limits.connectionsOf?.({ outsideChosen: true })];
+	expect(await Promise.all(held)).toEqual([5, 1]);
+	await app.stop();
+	expect(await limits.connectionsOf?.({ outsideChosen: true }), "stopped, none starts").toBe(0);
 });
 
 it("answers at boot why the policy refuses a URL, or nothing when it lets it through", async () => {

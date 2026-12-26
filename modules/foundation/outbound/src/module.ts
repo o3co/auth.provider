@@ -38,7 +38,8 @@ import { type ResolverPool, resolverPool } from "./resolver-process/contract.ts"
 import { noticesOver } from "./revocation/notices.ts";
 import { type Fetched, revocationOver, storeTrust, type Verdict } from "./revocation/revocation.ts";
 import { revocationSection, startWarnings } from "./revocation/settings.ts";
-import { peerChainOf, type Tls } from "./tls/tls.ts";
+import type { Tls } from "./tls/tls.ts";
+import { type TlsProcesses, tlsProcesses } from "./tls-process/contract.ts";
 import {
 	type Lookup,
 	type PeerCheck,
@@ -165,7 +166,11 @@ interface Paths {
 	readonly credentialRefusalOf: CredentialPolicy["refusalOf"];
 	readonly limitsOf: OutboundLimits["of"];
 	readonly lookupsOf: NonNullable<OutboundLimits["lookupsOf"]>;
+	readonly connectionsOf: NonNullable<OutboundLimits["connectionsOf"]>;
 }
+
+/** TLS connections at once to destinations an outside party chose, each a process of its own. */
+const tlsProcessesAtOnce = 1;
 
 /** A floor not tls-options' own handed to `outboundOver`: the composition is wrong, not a setting. */
 export class NotTheFloor extends TypeError {
@@ -198,6 +203,8 @@ export function outboundOver(
 	/** In this process, the lookups at once; else as the settings and the threadpool give. */
 	lookupsAtOnce?: number,
 	runtime: Runtime = {},
+	/** Where TLS to a destination an outside party chose is made. */
+	helpers: TlsProcesses = tlsProcesses({ size: tlsProcessesAtOnce }),
 ): Paths {
 	// A copy of the floor, or another's value, may carry a weaker one: tls-options' own alone is taken.
 	// Each read once, so what was checked is what is sent: the caller's object is never read again.
@@ -252,18 +259,11 @@ export function outboundOver(
 			takesIpv4(settings["plain-ipv4"], admitted) ? 4 : undefined,
 		);
 		return requestPlace(() =>
-			send(
-				admitted,
-				sent,
-				limits,
-				resolving,
-				policy,
-				route,
-				checked,
-				deadlineOf,
-				check,
-				runtime.monotonic,
-			),
+			send(admitted, sent, limits, resolving, policy, route, checked, deadlineOf, {
+				...(check ? { check } : {}),
+				...(runtime.monotonic ? { monotonic: runtime.monotonic } : {}),
+				...(narrower.outsideChosen ? { helpers } : {}),
+			}),
 		);
 	};
 	return {
@@ -276,6 +276,10 @@ export function outboundOver(
 		// The call `go` cuts a request by, for a plain request.
 		limitsOf: (narrower) => policy.limitsOf(narrower, false),
 		lookupsOf: (narrower) => (narrower?.outsideChosen ? pools.shares.outside : pools.shares.own),
+		connectionsOf: async (narrower) => {
+			if (!narrower?.outsideChosen) return settings["max-concurrent"];
+			return (await helpers.starts()) ? tlsProcessesAtOnce : 0;
+		},
 	};
 }
 
@@ -308,10 +312,10 @@ function peerCheckOf(
 	});
 	const quiet = { warn: () => {}, debug: () => {} };
 	const notice = noticesOver(runtime.log ?? quiet, now, r["accept-unconfirmed"]);
-	return async (socket, signal) => {
+	return async (chainOf, signal) => {
 		let verdict: Verdict;
 		try {
-			const chain = peerChainOf(socket);
+			const chain = chainOf();
 			verdict = chain
 				? await revocation.check(chain.leaf, chain.sent, signal)
 				: { kind: "unconfirmed", reason: "path" };
@@ -377,6 +381,8 @@ export default defineModule(
 	(m) => [
 		m.provide(paths).by(async (c) => {
 			const tls = { floor: await c.get(tlsOptions) };
+			const helpers = tlsProcesses({ size: tlsProcessesAtOnce });
+			c.onStop(() => helpers.stop());
 			// What runs in the background, a CRL's refresh, ends as the app stops.
 			const stopping = new AbortController();
 			c.onStop(async () => stopping.abort());
@@ -393,7 +399,7 @@ export default defineModule(
 			/** The paths over these lookups, a floor not tls-options' own refusing boot as composed wrong. */
 			const over = (lookups: LookupPools | Lookup) => {
 				try {
-					return outboundOver(c.section, lookups, tls, undefined, undefined, runtime);
+					return outboundOver(c.section, lookups, tls, undefined, undefined, runtime, helpers);
 				} catch (error) {
 					if (error instanceof NotTheFloor) return c.refuse("outbound", error.message);
 					throw error;
@@ -453,8 +459,8 @@ export default defineModule(
 			refusalOf: (await c.get(paths)).credentialRefusalOf,
 		})),
 		m.provide(outboundLimits).by(async (c) => {
-			const { limitsOf, lookupsOf } = await c.get(paths);
-			return { of: limitsOf, lookupsOf };
+			const { limitsOf, lookupsOf, connectionsOf } = await c.get(paths);
+			return { of: limitsOf, lookupsOf, connectionsOf };
 		}),
 	],
 );

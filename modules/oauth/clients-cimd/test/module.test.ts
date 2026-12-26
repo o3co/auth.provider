@@ -62,7 +62,7 @@ function json(body: unknown, headers: Record<string, string> = {}, status = 200)
 const wideCaps: Limits = { maxBytes: 65_536, timeoutMs: 5_000 };
 
 /** Outbound as a test stand-in: it records each request and answers from the script, under the caps given. */
-const outboundStandIn = (caps: Limits = wideCaps, lookups?: number) =>
+const outboundStandIn = (caps: Limits = wideCaps, lookups?: number, connections?: number) =>
 	defineModule({ name: "outbound", replicaSafe: false, takes: [] }, (m) => [
 		m.provide(outbound).by(() => ({
 			fetch: async (url, request, narrower) => {
@@ -73,6 +73,7 @@ const outboundStandIn = (caps: Limits = wideCaps, lookups?: number) =>
 		m.provide(outboundLimits).by(() => ({
 			of: () => caps,
 			...(lookups === undefined ? {} : { lookupsOf: () => lookups }),
+			...(connections === undefined ? {} : { connectionsOf: async () => connections }),
 		})),
 	]);
 
@@ -112,6 +113,8 @@ async function boot(
 		caps?: Limits;
 		/** How many names outbound lets the document's requests resolve at once; unanswered unless set. */
 		lookups?: number;
+		/** How many connections it lets a document's host hold; unanswered unless set. */
+		connections?: number;
 		extra?: Module[];
 		owners?: Module;
 	} = {},
@@ -119,7 +122,7 @@ async function boot(
 	const recording = recordingLog();
 	const input = {
 		modules: [
-			outboundStandIn(options.caps, options.lookups),
+			outboundStandIn(options.caps, options.lookups, options.connections),
 			clientsModule,
 			secretHashModule,
 			options.owners ?? owners,
@@ -566,6 +569,19 @@ describe("clients-cimd: the operator's section", () => {
 			},
 		]);
 		await expect(boot({}, { lookups: 1 })).resolves.toBeDefined();
+	});
+
+	it("refuses boot where outbound gives a metadata document's host no connection, naming what gives it one", async () => {
+		const error = await boot({}, { connections: 0 }).catch((e: unknown) => e);
+		expect(error).toBeInstanceOf(BootRefused);
+		expect((error as BootRefused).refusals).toEqual([
+			{
+				where: "clients-cimd",
+				reason:
+					"outbound starts no helper process for the TLS connection to a metadata document's host: allow the app to start processes, or do not compose clients-cimd",
+			},
+		]);
+		await expect(boot({}, { connections: 1 })).resolves.toBeDefined();
 	});
 
 	it("refuses boot where the operator names no document host and does not take any [rfc9700-4.11.2-c]", async () => {

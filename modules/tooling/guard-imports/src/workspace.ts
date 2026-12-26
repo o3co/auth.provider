@@ -32,7 +32,7 @@ export interface Pkg {
 		readonly narrower?: unknown;
 		/** What an owner holds to declaration, `{ type, property }` (G32). */
 		readonly narrowerOwner?: unknown;
-		/** The one shipped file that may start a helper process, mapped to the helper's file (guard's G26). */
+		/** The shipped files that may start a helper process, each mapped to its helper's file (guard's G26). */
 		readonly forks?: unknown;
 		readonly exports?: Record<string, string>;
 		readonly dependencies?: Record<string, string>;
