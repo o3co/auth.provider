@@ -1,7 +1,16 @@
 import { type KeyObject, X509Certificate } from "node:crypto";
 import { getCACertificates } from "node:tls";
+import * as asn1js from "asn1js";
 import { describe, expect, it, vi } from "vitest";
-import { ecKeys, type Issued, issue, type Keys, pssKeys } from "../../testing.ts";
+import {
+	ecKeys,
+	type Issued,
+	issue,
+	type Keys,
+	pssKeys,
+	rsaKeys,
+	spkiAsPss,
+} from "../../testing.ts";
 import { chosen, type Trust, trustOf } from "../choice.ts";
 import { leafUnderN, longExponentChain, ordinaryRoot, outOfShape } from "./fixtures/keys.ts";
 import { largestKeys, leafUnderLargest } from "./fixtures/largest-keys.ts";
@@ -23,6 +32,7 @@ const pickOf = (leaf: Issued, sent: readonly Issued[], anchors: readonly Issued[
 };
 /** A trust of these anchors alone. */
 const anchoring = (...anchors: Uint8Array[]) => trustOf({ anchors, selfSignedAnchorsOnly: false });
+const trustedRoot = anchoring(ordinaryRoot);
 /** Two of the chain over keys out of shape: the first four are signed under the last four's key. */
 const [under, above] = [longExponentChain[0], longExponentChain[4]] as [Uint8Array, Uint8Array];
 /** A trust of `above` as the anchor, and `under` as an intermediate. */
@@ -64,6 +74,21 @@ const keyReads = (run: () => void) => {
 /** One signed as `cn` by keys whose issuer is named `issuerCn`, as a peer could make them. */
 const signedBy = (cn: string, issuerCn: string, by: Issued, more = {}) =>
 	issue({ cn, by: { ...by, cn: issuerCn }, ca: true, ...more });
+/**
+ * A leaf and `count` certificates sent, all named alike, so each sent is a candidate issuer of every
+ * certificate; 4 to a key of the 4 `keys`, so none has more than 4 issuers.
+ */
+const alike = async (count: number, keys: readonly Keys[]) => {
+	const by = (k: Keys) => ({ cn: "N", keys: k }) as Issued;
+	const sent: Uint8Array[] = [];
+	for (let i = 0; sent.length < count; i++) {
+		const own = keys[Math.floor(i / 4) % 4] as Keys;
+		const next = keys[(Math.floor(i / 4) + 1) % 4] as Keys;
+		sent.push((await issue({ cn: "N", keys: own, by: by(next), ca: true })).der);
+	}
+	const leaf = (await issue({ cn: "leaf", by: by(keys[0] as Keys) })).der;
+	return { leaf, sent };
+};
 
 describe("choosing a path", () => {
 	it("takes no edge node does not read as issued, though its key identifier and signature match: a self-issued one named apart", async () => {
@@ -121,6 +146,127 @@ describe("choosing a path", () => {
 		expect(pickOf(leaf, [...fifteen, await issue({ cn: "q4" })], [root], 14)).toBe("path");
 		for (const allowed of [15, -1, 1.5])
 			expect(() => pickOf(leaf, [], [root], allowed)).toThrow(TypeError);
+	});
+
+	it.each([
+		[10, 4],
+		[15, 14],
+	])(
+		"checks at most 4 signatures for each certificate a path may hold short of its anchor, then finds no path: %i sent where %i intermediates are allowed",
+		async (count, allowed) => {
+			const keys = await Promise.all([ecKeys(), ecKeys(), ecKeys(), ecKeys()]);
+			const { leaf, sent } = await alike(count, keys);
+			const checked = checksUnder(() =>
+				expect(chosen(leaf, sent, trustedRoot, allowed)).toEqual({ kind: "path" }),
+			);
+			expect(checked).toHaveLength(4 * (allowed + 1));
+		},
+	);
+
+	it("counts the checks under the trust's keys too, found by the index or asked in turn", async () => {
+		const keys = await Promise.all([ecKeys(), ecKeys(), ecKeys(), ecKeys()]);
+		const { leaf, sent } = await alike(10, keys);
+		const indexed = trustOf({
+			anchors: [ordinaryRoot],
+			intermediates: sent,
+			selfSignedAnchorsOnly: false,
+		});
+		const byIndex = checksUnder(() =>
+			expect(chosen(leaf, [], indexed, 4)).toEqual({ kind: "path" }),
+		);
+		expect(byIndex).toHaveLength(20);
+		// Named as the leaf's issuer in another string type, so only asking every one finds them.
+		const named = await Promise.all(
+			Array.from({ length: 5 }, () => issue({ cn: "R", ca: true, printableSubject: true })),
+		);
+		const under = await issue({ cn: "leaf", by: named[0] as Issued });
+		const inTurn = checksUnder(() => expect(pickOf(under, [], named, 0)).toBe("path"));
+		expect(inTurn).toHaveLength(4);
+	});
+
+	it("takes a chain as deep as allowed, one check a certificate", async () => {
+		const root = await issue({ cn: "R", ca: true });
+		const chain = [root];
+		for (const cn of ["I1", "I2", "I3", "I4"]) {
+			chain.push(await issue({ cn, by: chain.at(-1) as Issued, ca: true }));
+		}
+		const leaf = await issue({ cn: "leaf", by: chain.at(-1) as Issued });
+		const sent = chain.slice(1).reverse();
+		const checked = checksUnder(() =>
+			expect(pickOf(leaf, sent, [root])).toBe("leaf > I4 > I3 > I2 > I1 > R"),
+		);
+		expect(checked).toHaveLength(5);
+	});
+
+	it("checks the 4 signatures allowed with no intermediate, takes the anchor the fourth finds, and looks past one not an issuer", async () => {
+		const root = await issue({ cn: "R", ca: true });
+		const leaf = await issue({ cn: "leaf", by: root });
+		// Named as the leaf's issuer, over other keys: each takes a check and fails it.
+		const wrong = await Promise.all(Array.from({ length: 4 }, () => issue({ cn: "R", ca: true })));
+		const apart = await issue({ cn: "O", ca: true });
+		// Sent copies of the anchors set the order they are checked in.
+		const fourth = [...wrong.slice(0, 3), root, apart];
+		const checked = checksUnder(() => expect(pickOf(leaf, fourth, fourth, 0)).toBe("leaf > R"));
+		expect(checked).toHaveLength(4);
+		const fifth = [...wrong, root, apart];
+		expect(pickOf(leaf, fifth, fifth, 0)).toBe("path");
+		// The anchor found fourth does not end the round: a fifth candidate would take a fifth check.
+		const after = [...wrong.slice(0, 3), root, wrong[3] as Issued];
+		expect(pickOf(leaf, after, after, 0)).toBe("path");
+	});
+
+	it("looks past an RSA edge of another length after the last check allowed: it takes none", async () => {
+		const root = await issue({ cn: "R", ca: true, keys: await rsaKeys(2048) });
+		const leaf = await issue({ cn: "leaf", by: root });
+		// Named as the leaf's issuer over other 2048-bit keys: each takes a check and fails it.
+		const wrong = await Promise.all(
+			Array.from({ length: 3 }, async () =>
+				issue({ cn: "R", ca: true, keys: await rsaKeys(2048) }),
+			),
+		);
+		// Named so too, over a 1024-bit key: its signatures are 128 octets, the leaf's 256.
+		const short = await issue({ cn: "R", ca: true, keys: await rsaKeys(1024) });
+		const order = [...wrong, root, short];
+		const checked = checksUnder(() => expect(pickOf(leaf, order, order, 0)).toBe("leaf > R"));
+		expect(checked).toHaveLength(4);
+	});
+
+	it("checks no RSA signature not as long as its issuer's modulus, sent or trusted, and such an edge spends none of the checks", async () => {
+		const root = await issue({ cn: "R", ca: true, keys: await rsaKeys(2048) });
+		const leaf = await issue({ cn: "leaf", by: root });
+		// Named as the leaf's issuer, over a 1024-bit key: its signatures are 128 octets, the leaf's 256.
+		const small = await rsaKeys(1024);
+		const named = await Promise.all(
+			Array.from({ length: 5 }, () => issue({ cn: "R", ca: true, keys: small })),
+		);
+		const sent = checksUnder(() => expect(pickOf(leaf, named, [root], 0)).toBe("leaf > R"));
+		expect(sent).toHaveLength(1);
+		const held = checksUnder(() => expect(pickOf(leaf, [], [...named, root], 0)).toBe("leaf > R"));
+		expect(held).toHaveLength(1);
+	});
+
+	it("takes no edge whose RSA-PSS signature runs short of the modulus, under a key RSA-PSS's own identifier names, and checks none", async () => {
+		const keys = await pssKeys("SHA-256");
+		const root = await issue({ cn: "R", ca: true, keys, spki: await spkiAsPss(keys) });
+		expect(new X509Certificate(root.der).publicKey.asymmetricKeyType).toBe("rsa-pss");
+		const leaf = await issue({ cn: "leaf", by: root });
+		const whole = leaf.certificate.signatureValue.valueBlock.valueHexView;
+		expect(whole).toHaveLength(256);
+		expect(checksUnder(() => expect(pickOf(leaf, [], [root])).toBe("leaf > R"))).toHaveLength(1);
+		// One octet left out, as a signer that drops a leading zero writes it.
+		leaf.certificate.signatureValue = new asn1js.BitString({ valueHex: whole.slice(1) });
+		const short = new Uint8Array(leaf.certificate.toSchema(false).toBER(false));
+		const checked = checksUnder(() =>
+			expect(chosen(short, [], anchoring(root.der), 4)).toEqual({ kind: "path" }),
+		);
+		expect(checked).toEqual([]);
+	});
+
+	it("counts a modulus's octets rounded up: a 2047-bit key's signatures have 256", async () => {
+		const root = await issue({ cn: "R", ca: true, keys: await rsaKeys(2047) });
+		const leaf = await issue({ cn: "leaf", by: root });
+		expect(leaf.certificate.signatureValue.valueBlock.valueHexView).toHaveLength(256);
+		expect(pickOf(leaf, [], [root])).toBe("leaf > R");
 	});
 
 	it("goes on past an intermediate the trust holds to its root, and tells a path past the intermediates allowed", async () => {
@@ -189,6 +335,16 @@ describe("choosing a path", () => {
 		const { issuer, leaf } = outOfShape.unknownKey as { issuer: Uint8Array; leaf: Uint8Array };
 		expect(chosen(leaf, [issuer], anchoring(issuer), 4)).toEqual({ kind: "path" });
 	});
+
+	it.each(Object.entries(outOfShape).filter(([label]) => label !== "unknownKey"))(
+		"holds an anchor's signatures to no RSA length unless its key is RSA: %s",
+		(_, { issuer, leaf }) => {
+			expect(chosen(leaf, [], anchoring(issuer), 4)).toEqual({
+				kind: "chain",
+				chain: [leaf, issuer],
+			});
+		},
+	);
 
 	it("takes a sent copy of a certificate the trust holds as the trust's, held to no key shape, in its place among those sent", () => {
 		expect(chosen(leafUnderN, [under], anchoring(under), 4)).toEqual({
@@ -300,32 +456,6 @@ describe("a choice's cost, against the platform's store and one root more", () =
 		);
 		return { checked, large, size, ms };
 	};
-	/** Certificates named "N" over the first of the largest keys, signed under P-256: each a candidate issuer of every certificate, and an issuer of none. */
-	const largeCandidates = async (count: number) => {
-		const spki = new X509Certificate(largestKeys[0] as Uint8Array).publicKey.export({
-			type: "spki",
-			format: "der",
-		});
-		const publicKey = await globalThis.crypto.subtle.importKey(
-			"spki",
-			spki,
-			{ name: "RSA-PSS", hash: "SHA-256" },
-			true,
-			["verify"],
-		);
-		const signer = { cn: "N", keys: await ecKeys() } as Issued;
-		const issued = await Promise.all(
-			Array.from({ length: count }, () =>
-				issue({
-					cn: "N",
-					keys: { publicKey, privateKey: signer.keys.privateKey },
-					by: signer,
-					ca: true,
-				}),
-			),
-		);
-		return issued.map((one) => one.der);
-	};
 	/** A leaf, and certificates named "N" each signed by the next one's 2048-bit key under RSASSA-PSS, the last by a key none holds. */
 	const pssChain = async (count: number) => {
 		const keys = await Promise.all(Array.from({ length: count + 1 }, () => pssKeys("SHA-256")));
@@ -338,36 +468,16 @@ describe("a choice's cost, against the platform's store and one root more", () =
 		const leaf = await issue({ cn: "leaf", by: by(0) });
 		return { leaf: leaf.der, chain: chain.map((one) => one.der) };
 	};
-	/** A leaf, and 31 certificates named "N" in levels of 4 but the last, of 3: each level over one 2048-bit key, signed under RSASSA-PSS by the next level's, the last by a key none holds. */
-	const levels = async () => {
-		const sizes = [4, 4, 4, 4, 4, 4, 4, 3];
-		const keys = await Promise.all(sizes.concat(0).map(() => pssKeys("SHA-256")));
-		const by = (at: number) => ({ cn: "N", keys: keys[at] as Keys }) as Issued;
-		const issued = await Promise.all(
-			sizes.flatMap((size, at) =>
-				Array.from({ length: size }, () =>
-					issue({ cn: "N", keys: keys[at] as Keys, by: by(at + 1), ca: true }),
-				),
-			),
-		);
-		const leaf = await issue({ cn: "leaf", by: by(0) });
-		return { leaf: leaf.der, levels: issued.map((one) => one.der) };
-	};
-
-	it("chooses an ordinary chain, a full budget, the most a peer may send and a cycle each within a bound, and logs how long", async () => {
+	it("chooses an ordinary chain, a full budget, the most a peer may send and a cycle each within a bound and well under the checks allowed, and logs how long", async () => {
 		const extra = await issue({ cn: "extra root", ca: true });
 		const trust = storeAnd(extra);
 		const timed = (leaf: Issued, sent: readonly Issued[], depth = 6) => {
 			const runs = 20;
+			const ders = sent.map((s) => s.der);
+			const checks = checksUnder(() => chosen(leaf.der, ders, trust, depth)).length;
 			const started = performance.now();
-			for (let run = 0; run < runs; run++)
-				chosen(
-					leaf.der,
-					sent.map((s) => s.der),
-					trust,
-					depth,
-				);
-			return (performance.now() - started) / runs;
+			for (let run = 0; run < runs; run++) chosen(leaf.der, ders, trust, depth);
+			return { ms: (performance.now() - started) / runs, checks };
 		};
 		// Ordinary: a leaf under two intermediates under the root.
 		const a = await issue({ cn: "a", by: extra, ca: true });
@@ -402,119 +512,51 @@ describe("a choice's cost, against the platform's store and one root more", () =
 		const cycled = await issue({ cn: "leaf", by: x });
 		const cycle = timed(cycled, [x, yByX]);
 		console.log(JSON.stringify({ store: store.length, ordinary, full, deepest, cycle }));
-		for (const ms of [ordinary, full, deepest, cycle]) expect(ms).toBeLessThan(250);
+		for (const { ms } of [ordinary, full, deepest, cycle]) expect(ms).toBeLessThan(250);
+		// One a certificate along a chain; 28 are allowed with six intermediates, 60 with fourteen.
+		expect([ordinary, full, deepest, cycle].map(({ checks }) => checks)).toEqual([3, 4, 15, 2]);
 	});
 
 	it.each([
 		[10, 4],
+		[10, 6],
 		[15, 14],
 	])(
-		"checks each certificate sent against each other once under P-521: %i sent where %i intermediates are allowed",
+		"checks at most 4 signatures a certificate under P-521: %i sent where %i intermediates are allowed",
 		async (count, allowed) => {
-			const keys = await Promise.all(Array.from({ length: 4 }, () => ecKeys("P-521")));
-			const by = (k: Keys) => ({ cn: "N", keys: k }) as Issued;
-			// Named alike, so each sent is a candidate issuer of every certificate; 4 to a key, so none has more than 4 issuers.
-			const sent: Uint8Array[] = [];
-			for (let i = 0; sent.length < count; i++) {
-				const own = keys[Math.floor(i / 4) % 4] as Keys;
-				const next = keys[(Math.floor(i / 4) + 1) % 4] as Keys;
-				sent.push((await issue({ cn: "N", keys: own, by: by(next), ca: true })).der);
-			}
-			const leaf = (await issue({ cn: "leaf", by: by(keys[0] as Keys) })).der;
-			const { checked, ms } = measured(`p521-${count}`, leaf, sent, await storeTrust(), allowed);
-			expect(checked).toHaveLength((count + 1) * count);
+			const p521 = () => ecKeys("P-521");
+			const keys = await Promise.all([p521(), p521(), p521(), p521()]);
+			const { leaf, sent } = await alike(count, keys);
+			const trust = await storeTrust();
+			const { checked, ms } = measured(`p521-${count}-${allowed}`, leaf, sent, trust, allowed);
+			expect(checked).toHaveLength(4 * (allowed + 1));
 			expect(ms).toBeLessThan(1000);
 		},
 	);
 
 	it.each([
 		[10, 4],
+		[10, 6],
 		[15, 14],
 	])(
-		"checks each certificate sent against each other once under the largest RSA keys a sent issuer may have: %i sent where %i intermediates are allowed",
+		"checks at most 4 signatures a certificate under the largest RSA keys a sent issuer may have: %i sent where %i intermediates are allowed",
 		async (count, allowed) => {
 			const sent = largestKeys.slice(0, count);
-			const trust = await storeTrust();
-			const { checked, large, ms } = measured(
-				`rsa16384-${count}`,
-				leafUnderLargest,
-				sent,
-				trust,
-				allowed,
-			);
-			expect(checked).toHaveLength((count + 1) * count);
-			expect(large).toBe(checked.length);
-			expect(ms).toBeLessThan(5000);
+			const label = `rsa16384-${count}-${allowed}`;
+			const run = measured(label, leafUnderLargest, sent, await storeTrust(), allowed);
+			expect(run.checked).toHaveLength(4 * (allowed + 1));
+			expect(run.large).toBe(run.checked.length);
+			expect(run.ms).toBeLessThan(1000);
 		},
-		20_000,
 	);
 
-	it.each([
-		[10, 9],
-		[15, 14],
-	])(
-		"checks each certificate sent once at each of the most certificates entered, intermediates the trust holds reached by its own signatures, under the largest RSA keys: %i sent where %i intermediates are allowed",
-		async (count, allowed) => {
-			const { leaf, levels: held } = await levels();
-			const trust = await storeTrust(held);
-			const sent = await largeCandidates(count);
-			const run = measured(`rsa16384-through-trust-${count}`, leaf, sent, trust, allowed);
-			// The leaf and the 31 the trust holds are entered, 32; each checks all sent.
-			expect(run.large).toBe(32 * count);
-			expect(run.ms).toBeLessThan(5000);
-		},
-		60_000,
-	);
-
-	it.each([10, 15])(
-		"checks each certificate sent once at each step of a chain under small keys, beside candidates under the largest RSA keys: %i sent, one to all but one of them large",
-		async (count) => {
-			const trust = await storeTrust();
-			const large = await largeCandidates(count - 1);
-			const { leaf, chain } = await pssChain(count - 1);
-			const most = { large: 0, ms: 0 };
-			for (let k = 1; k < count; k++) {
-				const sent = [...large.slice(0, k), ...chain.slice(0, count - k)];
-				const run = measured(`rsa16384-beside-pss-${count}-${k}`, leaf, sent, trust, count - 1);
-				// The leaf and each small one are entered; each checks all sent.
-				const entered = count - k + 1;
-				expect(run.checked).toHaveLength(entered * count);
-				expect(run.large).toBe(entered * k);
-				most.large = Math.max(most.large, run.large);
-				most.ms = Math.max(most.ms, Math.round(run.ms));
-			}
-			console.log(JSON.stringify({ choice: `rsa16384-beside-pss-${count}-most`, ...most }));
-			expect(most.ms).toBeLessThan(5000);
-		},
-		60_000,
-	);
-
-	it.each([10, 15])(
-		"checks the same arrangement where the leaf and what is sent fit in 16 KiB as base64: %i sent at most",
-		async (limit) => {
-			const trust = await storeTrust();
-			const large = await largeCandidates(5);
-			const { leaf, chain } = await pssChain(limit - 1);
-			const fits = (ders: readonly Uint8Array[]) =>
-				[leaf, ...ders].reduce((n, der) => n + Buffer.from(der).toString("base64").length, 0) <=
-				16 * 1024;
-			const most = { large: 0, ms: 0 };
-			for (let k = 1; k <= large.length && fits(large.slice(0, k)); k++) {
-				let small = 0;
-				while (k + small < limit && fits([...large.slice(0, k), ...chain.slice(0, small + 1)])) {
-					small++;
-				}
-				const sent = [...large.slice(0, k), ...chain.slice(0, small)];
-				const label = `rsa16384-beside-pss-16KiB-${limit}-${k}`;
-				const run = measured(label, leaf, sent, trust, sent.length - 1);
-				expect(run.size).toBeLessThanOrEqual(16 * 1024);
-				expect(run.large).toBe((small + 1) * k);
-				most.large = Math.max(most.large, run.large);
-				most.ms = Math.max(most.ms, Math.round(run.ms));
-			}
-			console.log(JSON.stringify({ choice: `rsa16384-beside-pss-16KiB-${limit}-most`, ...most }));
-			expect(most.ms).toBeLessThan(5000);
-		},
-		60_000,
-	);
+	it("checks nothing under the largest RSA keys at a chain under small ones: its signatures are shorter than their moduli", async () => {
+		const large = largestKeys.slice(0, 5);
+		const { leaf, chain } = await pssChain(5);
+		const sent = [...large, ...chain];
+		const run = measured("rsa16384-beside-pss", leaf, sent, await storeTrust(), 14);
+		// The leaf and each small one are entered; each checks the five small ones alone.
+		expect(run.checked).toHaveLength(6 * 5);
+		expect(run.large).toBe(0);
+	});
 });

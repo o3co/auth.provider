@@ -16,12 +16,12 @@
 - `signatureAlgorithms` and `SignatureAlgorithm`, as `signatures` names them.
 - CRL, OCSP: `revocation`'s `distributionPointsOf`, `verifyCrl`, `crlSays`, `ocspUrlsOf`, `ocspRequestOf` and `judgeOcsp`, as its card says.
 - `./testing`: a test authority for its own and its callers' tests.
-  - Keys: `ecKeys`, `rsaKeys`, `pssKeys`. Certificates: `issue`, `hierarchy` (a root, an intermediate and a client leaf), `pemOf`, and `restated` (another algorithm stated beside the signature).
+  - Keys: `ecKeys`, `rsaKeys`, `pssKeys`. Certificates: `issue`, `hierarchy` (a root, an intermediate and a client leaf), `pemOf`, `spkiAsPss` (a key under RSA-PSS's own identifier), and `restated` (another algorithm stated beside the signature).
   - Revocation (CRLs and OCSP answers): `crlOf`, `ocspOf`, and `pointAt`, a distribution point. Names for constraints: `dns`, `ip`, `subtree`.
 
 ## Invariants
-- The path is chosen by the internal module `choice`, bounded and every edge checked, a sent issuer only under a key of bounded shape unless the trust holds it (`choice`'s card), and the engine validates that chain alone, each certificate's issuer the next on it.
-- Anything not one certificate is malformed.
+- The path is chosen by the internal module `choice`, bounded in the signatures it checks, every edge checked, a sent issuer only under a key of bounded shape unless the trust holds it (`choice`'s card), and the engine validates that chain alone, each certificate's issuer the next on it.
+- Anything not one certificate is malformed, and so is a leaf whose key is of a kind `choice` does not read (its card).
 - A path is refused for more intermediates than allowed, or an RSA key below the bits.
 - A path is refused for a signature not among the rules' algorithms, anchors aside: SHA-2 RSA, PSS over SHA-2 or ECDSA, each named. An anchor's own signature is neither verified nor held to them, as RFC 5280 trusts its key; its extended key usage, key strength, curve and extensions are held as every certificate's.
 - It is refused too for a signature stated beside it otherwise than inside, or of another family than its signer's key.
