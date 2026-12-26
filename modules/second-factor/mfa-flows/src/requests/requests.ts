@@ -1,5 +1,6 @@
 import { type HttpRequest, type HttpResponse, jsonAnswer } from "@mod/http";
-import { refusedEntry, type Sessions } from "@mod/session";
+import type { SecondFactors } from "@mod/mfa-entry";
+import { refusedEntry, type Session, type Sessions } from "@mod/session";
 import type { SubjectRevocation } from "@mod/subject-revocation";
 import type { Transaction } from "../transactions/records.ts";
 
@@ -33,8 +34,18 @@ export const postedTransaction = (request: HttpRequest): string | false | undefi
 export const revokedSince = async (revocation: Pick<SubjectRevocation, "check">, t: Transaction) =>
 	(await revocation.check(t.subject, t.startedAt)) === "revoked";
 
-/** The session's entry for changing credentials, or the answer refusing it. */
-export const managing = async (sessions: Sessions, request: HttpRequest) => {
-	const entry = await sessions.enterFor(request, "credentials");
-	return entry.kind === "entered" ? entry.session : refusedEntry(entry);
-};
+/**
+ * A session's own enrolment's entry, for its start, challenge and completion, whatever the subject
+ * holds: at `none`, then by `mfa-entry`'s judgement of binding, the `credentials` rule short of the
+ * first-binding gates' part; the session, or the answer refusing it. No other requirement judging
+ * `credentials` is asked, until a proof given in the session can admit `credentials` and this goes.
+ */
+export const managingBy =
+	(binding: Pick<SecondFactors, "mayBind">) =>
+	async (sessions: Sessions, request: HttpRequest): Promise<Session | HttpResponse> => {
+		const entry = await sessions.enterFor(request, "none");
+		if (entry.kind !== "entered") return refusedEntry(entry);
+		const judged = await binding.mayBind(entry.session.context);
+		if (judged.kind === "admit") return entry.session;
+		return refusedEntry({ kind: "short", requirement: "mfa", answer: judged.answer });
+	};
