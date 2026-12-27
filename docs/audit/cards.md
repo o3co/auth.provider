@@ -94,8 +94,11 @@ Each workspace package, by the directory under `modules` it lies in, with its ki
   - `fetching` (`src/revocation/fetching`): an issuer's CRL for the checks waiting on it.
   - `kept` (`src/revocation/kept`): what outbound keeps of revocation, by issuer (its name's DER and key's SHA-256), in this process alone.
   - `tls` (`src/tls`): the options each TLS connection outbound makes takes.
+  - `tls-process` (`src/tls-process`): a TLS connection made in a helper process of its own, ended with it, so the handshake a peer sends is never this process's to work through.
+  - `trust` (`src/tls-process/trust`): the authorities this process trusts, as a helper of its own is told of them.
   - `transport` (`src/transport`): carrying one request, admitted by the policy, to its destination and its answer back: direct, or through the proxy's tunnel.
   - `ways` (`src/transport/ways`): the way a request reaches its destination: directly at an address checked here, through the proxy's tunnel, or, for plain http the caller asks the proxy to carry, in absolute form to the proxy.
+  - `secured` (`src/transport/ways/secured`): what a TLS connection waits for between its handshake and its request's first byte.
 - `@mod/outbound-policy` (foundation, `modules/foundation/outbound-policy`): Owns the destination policy: where an outbound request may go, at which addresses, with what credential, and how far it may run, judged from the operator's settings without sending anything.
 - `@mod/rate-limit` (foundation, `modules/foundation/rate-limit`): Counts uses in windows on `store`, and locks keys out after failures (backoff, a budget in a window, a hard limit, forgetting a quiet run).
   - `drop` (`src/drop`): its eraser, dropping a subject's lockout keys.

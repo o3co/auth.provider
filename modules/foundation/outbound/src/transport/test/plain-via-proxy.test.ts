@@ -60,9 +60,7 @@ const fetching = (url: string, through = route(), limits = { maxBytes: 1000, tim
 		through,
 		tls,
 		AbortSignal.timeout,
-		undefined,
-		undefined,
-		true,
+		{ plainThroughProxy: true },
 	);
 const failure = (sent: Promise<unknown>) =>
 	sent.then(

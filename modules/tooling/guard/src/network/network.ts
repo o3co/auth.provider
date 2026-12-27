@@ -8,7 +8,7 @@ import {
 } from "@mod/guard-imports";
 import type ts from "typescript";
 import { budgetsAsTest, type Scope } from "../units.ts";
-import { forksOf, importsLookupAlone, isPlainHelper, launchRefusal } from "./forks.ts";
+import { forksOf, helperRefusal, isPlainHelper, launchRefusal } from "./forks.ts";
 
 /** Names that ask a resolver, and so reach the network. */
 const resolving = [
@@ -168,14 +168,11 @@ export function networkRules(s: Scope, p: Pkg) {
 	const allowed = known.flatMap((word) => words[word] ?? []);
 	const forks = forksOf(p.manifest.forks);
 	if (forks === undefined) s.report(rule, p.name, "forks maps a shipped file to its helper's file");
-	const oneStarter = (forks?.size ?? 0) <= 1;
-	if (!oneStarter) s.report(rule, p.name, "forks names one starter and its helper");
-	/** Why a file starting a process is not the one starter starting its helper; none where it is. */
+	/** Why a file starting a process is no starter starting its helper; none where it is one. */
 	const forkRefusal = (file: string) => {
 		const helper = forks?.get(file);
 		if (helper === undefined) return "forks does not name it";
 		if (!known.includes("outbound")) return "forks needs the word outbound";
-		if (!oneStarter) return "forks names one starter and its helper";
 		return launchRefusal(s.factsOf(p, file), p.dir, file, helper);
 	};
 	const reached = new Set<string>();
@@ -209,7 +206,7 @@ export function networkRules(s: Scope, p: Pkg) {
 		const why = forkRefusal(starter);
 		if (why !== undefined) s.report(rule, `${p.name}/${starter}`, `node:child_process (${why})`);
 	}
-	// Every helper forks names, whether or not it is read as a source: it resolves names and nothing else.
+	// Every helper forks names, whether or not it is read as a source: it is of one kind and nothing else.
 	for (const helper of new Set(forks?.values() ?? [])) {
 		const path = join(p.dir, helper);
 		// Never parsed unless it is one: a card, a directory or a link is no source to read.
@@ -220,9 +217,8 @@ export function networkRules(s: Scope, p: Pkg) {
 		const facts = s.factsOf(p, helper);
 		const reaches = reachesIn(facts);
 		for (const reach of reaches) reached.add(reach);
-		if (!importsLookupAlone(facts, reaches)) {
-			s.report(rule, `${p.name}/${helper}`, "(imports node:dns/promises' lookup alone)");
-		}
+		const why = helperRefusal(facts, reaches);
+		if (why !== undefined) s.report(rule, `${p.name}/${helper}`, `(${why})`);
 	}
 	for (const word of known) {
 		if (!(p.card ?? "").includes(`\`network\`: \`${word}\``)) {

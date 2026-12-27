@@ -113,3 +113,10 @@ it("fetches as signed material at the hosts listed and public addresses alone, a
 	ended.abort();
 	expect(await fetch("http://crl.example/root.crl", ended.signal)).toBe("aborted");
 });
+
+it("refuses a URL that is not plain http, resolving and connecting nowhere", async () => {
+	const { asked, resolve } = resolving(["8.8.8.8"]);
+	const fetched = crlFetchOf(["crl.example"], policy, undefined, resolve, tls, AbortSignal.timeout);
+	expect(await fetched("https://crl.example/ca.crl", live())).toBe("refused");
+	expect(asked).toEqual([]);
+});

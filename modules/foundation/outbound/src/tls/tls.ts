@@ -38,8 +38,18 @@ export function noteHandshake<T extends object>(failure: T, error: unknown): T {
 export const handshakeCodeOf = (failure: unknown): string | undefined =>
 	typeof failure === "object" && failure !== null ? handshakes.get(failure) : undefined;
 
-/** The peer's certificate and the rest of the chain TLS has for it, by DER; none where it sent none. */
-export function peerChainOf(socket: TLSSocket) {
+/** A peer's certificate and the rest of the chain TLS has for it, by DER. */
+export interface PeerChain {
+	readonly leaf: Uint8Array;
+	readonly sent: readonly Uint8Array[];
+}
+
+/** A chain from its certificates in order, the peer's first; none of none. */
+export const chainOf = ([leaf, ...sent]: readonly Uint8Array[]): PeerChain | undefined =>
+	leaf ? { leaf, sent } : undefined;
+
+/** The chain TLS has for its peer; none where it sent no certificate. */
+export function peerChainOf(socket: TLSSocket): PeerChain | undefined {
 	const raws: Uint8Array[] = [];
 	const seen = new Set<string>();
 	for (
@@ -50,6 +60,5 @@ export function peerChainOf(socket: TLSSocket) {
 		seen.add(cert.fingerprint256);
 		raws.push(new Uint8Array(cert.raw));
 	}
-	const [leaf, ...sent] = raws;
-	return leaf ? { leaf, sent } : undefined;
+	return chainOf(raws);
 }

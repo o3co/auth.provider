@@ -1,12 +1,24 @@
-/** The one starter a package's `forks` names, and the form it must start its helper in. */
+/** The starters a package's `forks` names, the form each must start its helper in, and what a helper may import. */
 import { lstatSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import type { Edge, EdgeBinding, FileFacts } from "@mod/guard-imports";
 import ts from "typescript";
 
-/** What a helper may reach: names resolved, nothing else. */
-export const helperReach = "node:dns/promises lookup";
-const envKeys = new Set(["UV_THREADPOOL_SIZE", "LOCALDOMAIN", "RES_OPTIONS", "HOSTALIASES"]);
+/** The kinds of helper, each by the one name it imports and reaches: names resolved, or a TLS connection made. */
+const helperKinds = [
+	{ module: "node:dns/promises", name: "lookup" },
+	{ module: "node:tls", name: "connect" },
+] as const;
+const envKeys = new Set([
+	"UV_THREADPOOL_SIZE",
+	"LOCALDOMAIN",
+	"RES_OPTIONS",
+	"HOSTALIASES",
+	"OPENSSL_CONF",
+	"SSL_CERT_FILE",
+	"SSL_CERT_DIR",
+	"NODE_EXTRA_CA_CERTS",
+]);
 const stdio = ["ignore", "ignore", "inherit", "ipc"];
 const optionKeys = ["execPath", "execArgv", "env", "stdio", "serialization"];
 
@@ -30,6 +42,21 @@ const isLoading = (callee: ts.Expression) => {
 
 /** `node:child_process` under either of its names. */
 const childProcess = new Set(["child_process", "node:child_process"]);
+
+/** `...(<condition> ? ["--use-openssl-ca"] : [])`: the one flag a helper may be given beside its heap limit. */
+const isStoreFlag = (e: ts.Expression) => {
+	if (!ts.isSpreadElement(e) || !ts.isParenthesizedExpression(e.expression)) return false;
+	const chosen = e.expression.expression;
+	if (!ts.isConditionalExpression(chosen)) return false;
+	const { whenTrue, whenFalse } = chosen;
+	return (
+		ts.isArrayLiteralExpression(whenTrue) &&
+		whenTrue.elements.length === 1 &&
+		whenTrue.elements.every((flag) => isLiteral(flag, "--use-openssl-ca")) &&
+		ts.isArrayLiteralExpression(whenFalse) &&
+		whenFalse.elements.length === 0
+	);
+};
 
 /** A module loaded at run time: a dynamic import or a loader's call, by any name the facts read. */
 const loadedAtRunTime = (e: Edge) => e.form === "dynamic-import" || e.form === "require";
@@ -148,9 +175,12 @@ function isLaunchForm(
 	const argvOk =
 		execArgv !== undefined &&
 		ts.isArrayLiteralExpression(execArgv) &&
-		// Exactly the heap limit: none would leave the helper at Node's own.
-		execArgv.elements.length === 1 &&
-		execArgv.elements.every((e) => isLiteral(e) && /^--max-old-space-size=\d+$/.test(e.text));
+		// The heap limit first: none would leave the helper at Node's own.
+		execArgv.elements.length <= 2 &&
+		execArgv.elements.every((e, i) =>
+			i === 0 ? isLiteral(e) && /^--max-old-space-size=\d+$/.test(e.text) : isStoreFlag(e),
+		) &&
+		execArgv.elements.length > 0;
 	const envOk =
 		env !== undefined &&
 		ts.isObjectLiteralExpression(env) &&
@@ -232,15 +262,16 @@ export function isPlainHelper(path: string): boolean {
 	}
 }
 
-/** Whether a helper imports node:dns/promises' lookup and nothing else, statically or at run time. */
-export function importsLookupAlone(facts: FileFacts, reaches: readonly string[]): boolean {
+/** Why a helper is of no kind: it imports the names of one kind, by one import, and nothing else, statically or at run time. Nothing where it is of one. */
+export function helperRefusal(facts: FileFacts, reaches: readonly string[]): string | undefined {
 	const imports = facts.file.statements.filter(ts.isImportDeclaration);
 	const exportsFrom = facts.file.statements.some((st) => ts.isExportDeclaration(st));
-	return (
-		imports.length === 1 &&
-		!exportsFrom &&
-		!loadsAtRunTime(facts) &&
-		namedImport(facts, "node:dns/promises", "lookup").alone &&
-		reaches.every((reach) => reach === helperReach)
+	const ofKind = helperKinds.some(
+		({ module, name }) =>
+			namedImport(facts, module, name).alone &&
+			reaches.every((reach) => reach === `${module} ${name}`),
 	);
+	if (imports.length === 1 && !exportsFrom && !loadsAtRunTime(facts) && ofKind) return undefined;
+	const kinds = helperKinds.map(({ module, name }) => `${name} from ${module}`).join(", or ");
+	return `imports the names of one kind alone: ${kinds}`;
 }
