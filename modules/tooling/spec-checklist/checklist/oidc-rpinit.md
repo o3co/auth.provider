@@ -18,8 +18,10 @@
   deviates: D-7
 - **oidc-rpinit-2-l** SHOULD: federation-tokens passes the id_token the upstream issued at the login as `id_token_hint` in the logout request it sends to that upstream's end-session endpoint.
   role: rp
+  deviates: D-13
 - **oidc-rpinit-2-m** SHOULD: where federation-tokens' logout request to an upstream carries `post_logout_redirect_uri`, it also carries `id_token_hint`.
   role: rp
+  deviates: D-13
 
 ## 2.1 OpenID Provider Discovery Metadata
 
