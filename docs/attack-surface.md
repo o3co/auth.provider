@@ -89,7 +89,7 @@ Routes that send the browser elsewhere, which `outbound` never sees:
 A package that depends on `outbound` can reach another server through it; this says who can, not every call or where its destination comes from.
 
 - Packages that speak to the network themselves (`network` in their manifest): `@mod/http-server` (serves-http), `@mod/mail-smtp` (smtp), `@mod/outbound` (outbound), `@mod/redis` (redis).
-- Packages that depend on `outbound`: `@mod/audit-http`, `@mod/client-assertion`, `@mod/clients-cimd`, `@mod/external-jwt`, `@mod/idp-apple`, `@mod/idp-github`, `@mod/idp-google`, `@mod/idp-oidc`, `@mod/jti-ledger-http`, `@mod/jwt-bearer`, `@mod/mfa-witness-http`, `@mod/mtls`, `@mod/passkey-witness-http`, `@mod/rp-logout`, `@mod/signer-keys-http`, `@mod/upstream-client`, `@mod/users-http`.
+- Packages that depend on `outbound`: `@mod/audit-http`, `@mod/client-assertion`, `@mod/clients-cimd`, `@mod/external-jwt`, `@mod/idp-apple`, `@mod/idp-entra`, `@mod/idp-github`, `@mod/idp-google`, `@mod/idp-oidc`, `@mod/jti-ledger-http`, `@mod/jwt-bearer`, `@mod/mfa-witness-http`, `@mod/mtls`, `@mod/passkey-witness-http`, `@mod/rp-logout`, `@mod/signer-keys-http`, `@mod/upstream-client`, `@mod/users-http`.
 - Packages that may reach private addresses at URLs of the operator's configuration (`narrower` in their manifest): `@mod/audit-http`, `@mod/external-jwt`, `@mod/idp-github`, `@mod/idp-oidc`, `@mod/jti-ledger-http`, `@mod/mfa-witness-http`, `@mod/passkey-witness-http`, `@mod/signer-keys-http`, `@mod/users-http`.
 
 Settings that name where it reaches:
@@ -154,6 +154,7 @@ Settings that name where it reaches:
 | `federation.idps.<name>.client-secret` | `@mod/idp-google` | by its name |
 | `federation.idps.<name>.client-secret` | `@mod/idp-oidc` | by its name |
 | `federation.idps.<name>.private-key` | `@mod/idp-apple` | by its name |
+| `federation.idps.<name>.private-key` | `@mod/idp-entra` | by its name |
 | `jti-ledger-http.credential` | `@mod/jti-ledger-http` | by its name |
 | `keys.next.public-key` | `@mod/keys` | the next signing key, which may be given as its private PEM |
 | `keys.previous` | `@mod/keys` | a previous signing key, which may be given as its private PEM |

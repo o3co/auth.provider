@@ -340,6 +340,7 @@ flowchart LR
 | `@mod/federation-link` | feature | `@mod/audit`, `@mod/csrf`, `@mod/http`, `@mod/kernel`, `@mod/session`, `@mod/upstream-handoff`, `@mod/upstreams`, `@mod/url-setting`, `@mod/users` |
 | `@mod/federation-tokens` | feature | `@mod/audit`, `@mod/clients`, `@mod/erasure-extensions`, `@mod/http`, `@mod/kernel`, `@mod/rate-limit`, `@mod/redirect-uris`, `@mod/request-source`, `@mod/seal`, `@mod/sender-binding`, `@mod/session`, `@mod/session-participants`, `@mod/session-tokens`, `@mod/subject-revocation`, `@mod/tokens`, `@mod/upstreams` |
 | `@mod/idp-apple` | feature | `@mod/external-jwt`, `@mod/kernel`, `@mod/outbound`, `@mod/outbound-policy`, `@mod/upstream-client`, `@mod/upstreams`, `@mod/url-setting` |
+| `@mod/idp-entra` | feature | `@mod/external-jwt`, `@mod/kernel`, `@mod/outbound`, `@mod/outbound-policy`, `@mod/upstream-client`, `@mod/upstreams`, `@mod/url-setting` |
 | `@mod/idp-github` | feature | `@mod/kernel`, `@mod/outbound`, `@mod/outbound-policy`, `@mod/upstream-client`, `@mod/upstreams`, `@mod/url-setting` |
 | `@mod/idp-google` | feature | `@mod/external-jwt`, `@mod/kernel`, `@mod/outbound`, `@mod/outbound-policy`, `@mod/upstream-client`, `@mod/upstreams`, `@mod/url-setting` |
 | `@mod/idp-oidc` | feature | `@mod/external-jwt`, `@mod/host-entries`, `@mod/kernel`, `@mod/outbound`, `@mod/outbound-policy`, `@mod/upstream-client`, `@mod/upstreams`, `@mod/url-setting` |
