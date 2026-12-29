@@ -130,11 +130,11 @@
 
 ## 5 String Operations
 
-- **oidc-discovery-5-a** MUST: idp-oidc, idp-google and idp-apple, comparing a value of an OpenID Connect message with another Unicode string, first remove its JSON escaping to get an array of code points.
+- **oidc-discovery-5-a** MUST: idp-oidc, idp-google, idp-apple and idp-entra, comparing a value of an OpenID Connect message with another Unicode string, first remove its JSON escaping to get an array of code points.
   role: rp
-- **oidc-discovery-5-b** MUST NOT: idp-oidc, idp-google and idp-apple apply Unicode Normalization to either string of such a comparison.
+- **oidc-discovery-5-b** MUST NOT: idp-oidc, idp-google, idp-apple and idp-entra apply Unicode Normalization to either string of such a comparison.
   role: rp
-- **oidc-discovery-5-c** MUST: idp-oidc, idp-google and idp-apple compare the two strings of such a comparison code point by code point for equality.
+- **oidc-discovery-5-c** MUST: idp-oidc, idp-google, idp-apple and idp-entra compare the two strings of such a comparison code point by code point for equality.
   role: rp
 
 ## 7.1 TLS Requirements
