@@ -374,4 +374,48 @@ describe("a token post", () => {
 		]);
 		expect(asked.every((a) => a.request?.credential === undefined)).toBe(true);
 	});
+
+	it("sends an assertion in place of a secret, in the form after the grant, asking for one at each post", async () => {
+		const { outbound, asked } = recorded();
+		let signed = 0;
+		const post = tokenPostOf(
+			outbound,
+			"https://idp.example/token",
+			{ id: "cid", assertion: async () => `jwt-${++signed}` },
+			hosts,
+		);
+		// A grant's own field of one of these names never stands in place of the client's.
+		await post({ grant_type: "authorization_code", code: "c", client_assertion: "forged" });
+		await post({ grant_type: "refresh_token", refresh_token: "r" });
+		expect(
+			asked.map((a) => Object.fromEntries(new URLSearchParams(a.request?.body as string))),
+		).toEqual([
+			{
+				grant_type: "authorization_code",
+				code: "c",
+				client_id: "cid",
+				client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+				client_assertion: "jwt-1",
+			},
+			{
+				grant_type: "refresh_token",
+				refresh_token: "r",
+				client_id: "cid",
+				client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+				client_assertion: "jwt-2",
+			},
+		]);
+		// RFC 6749 §2.3: one way of authenticating a request, so no HTTP Basic beside it.
+		expect(asked.every((a) => a.request?.credential === undefined)).toBe(true);
+		expect(asked.every((a) => a.narrower === hosts)).toBe(true);
+	});
+
+	it("posts nothing where the assertion cannot be made", async () => {
+		const { outbound, asked } = recorded();
+		const failed = new Error("no assertion");
+		const client = { id: "cid", assertion: () => Promise.reject(failed) };
+		const post = tokenPostOf(outbound, "https://idp.example/token", client, hosts);
+		await expect(post({ grant_type: "authorization_code", code: "c" })).rejects.toBe(failed);
+		expect(asked).toEqual([]);
+	});
 });

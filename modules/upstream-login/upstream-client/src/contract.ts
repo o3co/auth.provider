@@ -160,23 +160,44 @@ export function refreshAnswerOf(
 export type TokenAuth = "basic" | "form";
 
 /**
- * Posts a grant to the token endpoint, form-urlencoded, the client's secret as `auth` says: the only
- * request it goes in. The secret is asked for at each post, so one signed per call is fresh.
+ * A client at the token endpoint: by its secret, sent as `auth` says, or by an assertion, a JWT made
+ * for this endpoint that stands in place of one (RFC 7523 §2.2).
+ */
+export type TokenClient =
+	| { readonly id: string; readonly auth: TokenAuth; readonly secret: () => Promise<string> }
+	| { readonly id: string; readonly assertion: () => Promise<string> };
+
+/** How the client authenticates one post: the fields it adds to the form, or HTTP Basic. */
+async function authenticationOf(
+	client: TokenClient,
+): Promise<{ readonly fields?: Readonly<Record<string, string>>; readonly credential?: string }> {
+	if ("assertion" in client) {
+		return {
+			fields: {
+				client_id: client.id,
+				client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+				client_assertion: await client.assertion(),
+			},
+		};
+	}
+	const secret = await client.secret();
+	return client.auth === "form"
+		? { fields: { client_id: client.id, client_secret: secret } }
+		: { credential: basicAuthorization(client.id, secret) };
+}
+
+/**
+ * Posts a grant to the token endpoint, form-urlencoded, with the client's secret or assertion: the
+ * only request either goes in. It is asked for at each post, so one signed per call is fresh.
  */
 export function tokenPostOf(
 	outbound: Outbound,
 	endpoint: string,
-	client: {
-		readonly id: string;
-		readonly auth: TokenAuth;
-		readonly secret: () => Promise<string>;
-	},
+	client: TokenClient,
 	narrower: Narrower,
 ): (grant: Readonly<Record<string, string>>) => Promise<OutboundResponse> {
 	return async (grant) => {
-		const secret = await client.secret();
-		const form =
-			client.auth === "form" ? { ...grant, client_id: client.id, client_secret: secret } : grant;
+		const { fields, credential } = await authenticationOf(client);
 		return outbound.fetch(
 			endpoint,
 			{
@@ -185,8 +206,8 @@ export function tokenPostOf(
 					"content-type": "application/x-www-form-urlencoded",
 					accept: "application/json",
 				},
-				body: new URLSearchParams(form).toString(),
-				...(client.auth === "basic" ? { credential: basicAuthorization(client.id, secret) } : {}),
+				body: new URLSearchParams({ ...grant, ...fields }).toString(),
+				...(credential === undefined ? {} : { credential }),
 			},
 			narrower,
 		);

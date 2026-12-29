@@ -125,7 +125,7 @@ What each module contains is described by that module's contract card (each modu
 | Upstream IdP types | extension point kind | upstreams |
 | Receiving the upstream tokens of a login once its session opens, or once a link joins it | extension point kind | upstreams |
 | An upstream's refresh, end of session and offline delegation, by IdP name | contract | upstreams |
-| What IdP types share as OAuth clients of an upstream: the client's credentials, endpoint and scope settings, the authorization request, its Basic authentication, reading its answers and refreshes, checking an OpenID Connect id_token and its profile, the end-session URL | contract | upstream-client |
+| What IdP types share as OAuth clients of an upstream: the client's credentials, endpoint and scope settings, the authorization request, sending its secret or assertion to the token endpoint, reading its answers and refreshes, checking an OpenID Connect id_token and its profile, the end-session URL | contract | upstream-client |
 | Generic OpenID Connect upstreams | contribution / setting | idp-oidc |
 | GitHub upstreams | contribution / setting | idp-github |
 | Google upstreams | contribution / setting | idp-google |
