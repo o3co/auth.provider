@@ -5561,6 +5561,40 @@ importers:
         specifier: 5.0.5
         version: 5.0.5(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(vite@8.3.8(@types/node@26.6.5)(yaml@2.9.1))
 
+  modules/upstream-login/idp-entra:
+    dependencies:
+      '@mod/external-jwt':
+        specifier: workspace:*
+        version: link:../../foundation/external-jwt
+      '@mod/kernel':
+        specifier: workspace:*
+        version: link:../../foundation/kernel
+      '@mod/outbound':
+        specifier: workspace:*
+        version: link:../../foundation/outbound
+      '@mod/outbound-policy':
+        specifier: workspace:*
+        version: link:../../foundation/outbound-policy
+      '@mod/upstream-client':
+        specifier: workspace:*
+        version: link:../upstream-client
+      '@mod/upstreams':
+        specifier: workspace:*
+        version: link:../upstreams
+      '@mod/url-setting':
+        specifier: workspace:*
+        version: link:../../foundation/url-setting
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      jose:
+        specifier: 6.2.15
+        version: 6.2.15
+      vitest:
+        specifier: 5.0.5
+        version: 5.0.5(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(vite@8.3.8(@types/node@26.6.5)(yaml@2.9.1))
+
   modules/upstream-login/idp-github:
     dependencies:
       '@mod/kernel':

@@ -1,0 +1,7 @@
+{
+	"type": "entra",
+	"tenants": ["REPLACE-TENANT-ID"],
+	"client-id": "REPLACE-CLIENT-ID",
+	"certificate": "REPLACE-CERTIFICATE-PEM",
+	"private-key": "REPLACE-PRIVATE-KEY-PEM"
+}

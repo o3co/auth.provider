@@ -311,6 +311,7 @@ it("finds each IdP type's settings that full with every opt-in composes, by the 
 	const types = await idpTypesOf(root, packages);
 	expect(types.map((t) => [t.section, t.owner])).toEqual([
 		["apple", "@mod/idp-apple"],
+		["entra", "@mod/idp-entra"],
 		["github", "@mod/idp-github"],
 		["google", "@mod/idp-google"],
 		["oidc", "@mod/idp-oidc"],

@@ -588,6 +588,8 @@ Each workspace package, by the directory under `modules` it lies in, with its ki
   - `vault` (`src/vault`): sealing a session's upstream tokens, and the shape of its record.
 - `@mod/idp-apple` (feature, `modules/upstream-login/idp-apple`): Contributes the IdP type `apple` to `upstreams`: Sign in with Apple, answering in a posted form, reached through `outbound`.
   - `client-secret` (`src/client-secret`): the client's secret Apple asks for, signed by the team's key.
+- `@mod/idp-entra` (feature, `modules/upstream-login/idp-entra`): Contributes the IdP type `entra` to `upstreams`: the users in one Microsoft Entra ID tenant's directory, at that tenant's own endpoints, reached through `outbound`.
+  - `client-assertion` (`src/client-assertion`): the assertion by which the client proves itself to Entra, an RFC 7523 JWT whose header names a certificate.
 - `@mod/idp-github` (feature, `modules/upstream-login/idp-github`): Contributes the IdP type `github` to `upstreams`: GitHub's OAuth, which is not OpenID Connect, reached through `outbound`.
 - `@mod/idp-google` (feature, `modules/upstream-login/idp-google`): Contributes the IdP type `google` to `upstreams`: Google's OpenID Connect at fixed endpoints, reached through `outbound`.
 - `@mod/idp-oidc` (feature, `modules/upstream-login/idp-oidc`): Contributes the IdP type `oidc` to `upstreams`: an upstream OpenID Connect provider, reached through `outbound`.

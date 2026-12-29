@@ -156,7 +156,7 @@
 
 ## 3.1.3.5 Token Response Validation
 
-- **oidc-core-3.1.3.5-a** MUST: idp-oidc, idp-google and idp-apple validate a token response by RFC 6749 (§5.1, §10.12), by Section 3.1.3.7 for its id_token and by Section 3.1.3.8 for its access token: one without an id_token is refused, the id_token is checked through upstream-client, and a given `at_hash` is checked against the access token.
+- **oidc-core-3.1.3.5-a** MUST: idp-oidc, idp-google, idp-apple and idp-entra validate a token response by RFC 6749 (§5.1, §10.12), by Section 3.1.3.7 for its id_token and by Section 3.1.3.8 for its access token: one without an id_token is refused, the id_token is checked through upstream-client, and a given `at_hash` is checked against the access token.
   role: rp
 
 ## 3.1.3.7 ID Token Validation
@@ -590,7 +590,7 @@
 
 ## 7.2.1 Providing Information with the "registration" Request Parameter
 
-- **oidc-core-7.2.1-a** SHOULD NOT: idp-oidc, idp-google or idp-apple sends the `registration` parameter to an upstream that is not a Self-Issued OP.
+- **oidc-core-7.2.1-a** SHOULD NOT: idp-oidc, idp-google, idp-apple or idp-entra sends the `registration` parameter to an upstream that is not a Self-Issued OP.
   role: rp
 
 ## 7.3 Self-Issued OpenID Provider Request
@@ -789,7 +789,7 @@
 
 ## 16.3 Token Manufacture/Modification
 
-- **oidc-core-16.3-a** SHOULD: idp-oidc, idp-google and idp-apple validate the signature of what an upstream signs (the id_token, through upstream-client's id-token reader and external-jwt), to verify that a legitimate OP issued it and that it is intact.
+- **oidc-core-16.3-a** SHOULD: idp-oidc, idp-google, idp-apple and idp-entra validate the signature of what an upstream signs (the id_token, through upstream-client's id-token reader and external-jwt), to verify that a legitimate OP issued it and that it is intact.
   role: rp
 
 ## 16.4 Access Token Disclosure
@@ -862,7 +862,7 @@
 
 - **oidc-core-17.1-a** SHOULD: UserInfo data o3co's RP keeps is associated with its purpose-of-use statement.
   role: rp
-  out-of-scope: o3co's RP fetches no UserInfo: idp-oidc, idp-google and idp-apple take the profile from the checked id_token alone (their cards).
+  out-of-scope: o3co's RP fetches no UserInfo: idp-oidc, idp-google, idp-apple and idp-entra take the profile from the checked id_token alone (their cards).
 
 ## 17.2 Data Access Monitoring
 
