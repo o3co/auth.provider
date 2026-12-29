@@ -6,7 +6,7 @@ import { urlSetting, urlsChecked } from "@mod/url-setting";
 import { z } from "zod";
 import { assertionAlgorithms } from "./client-assertion/assertion.ts";
 
-/** A tenant ID or object ID as Microsoft writes one: a GUID, in any case. */
+/** A tenant, application or object ID as Microsoft writes one: a GUID, in any case. */
 export const guid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 /** The tenant Microsoft keeps personal accounts in, one for everyone. */
@@ -23,10 +23,16 @@ const section = z.strictObject({
 		)
 		.min(1)
 		.max(1, "one tenant: give each other tenant an IdP name of its own")
-		.describe("The Entra tenant whose users log in, by its tenant ID; exactly one."),
-	"client-id": credentialSetting.describe(
-		"The application (client) ID this provider is registered under in the tenant.",
-	),
+		.describe(
+			"The Entra tenant whose directory's users log in, its guests among them, by its tenant ID; exactly one.",
+		),
+	"client-id": z
+		.string()
+		.regex(guid, "an application (client) ID: a GUID")
+		.toLowerCase()
+		.describe(
+			"The application (client) ID of the app registration, whose ID tokens must carry the optional claims `auth_time` and `amr`.",
+		),
 	certificate: credentialSetting.describe(
 		"The certificate uploaded to the app registration, as PEM; Entra judges its dates.",
 	),
@@ -45,11 +51,15 @@ const section = z.strictObject({
 	authority: urlSetting({ schemes: ["https"], loopbackHttp: true, origin: true })
 		.prefault("https://login.microsoftonline.com")
 		.describe(
-			"The origin every Entra endpoint, issuer and key set is under; Microsoft's global cloud unless named.",
+			"The origin every Entra endpoint and key set is under, and the one its issuer names; Microsoft's global cloud unless named.",
 		),
-	algorithms: algorithmsSetting(knownAlgorithms, ["RS256"]).describe(
-		"The algorithms Entra's id_tokens may be signed with: asymmetric ones only, RS256 by default, the one Entra signs with.",
-	),
+	algorithms: algorithmsSetting(knownAlgorithms, ["RS256"])
+		.refine((algs) => algs.filter((alg) => /^[RP]S/.test(alg)).length <= 1, {
+			message: "one RSA algorithm at most: Entra's keys do not say which of two they sign by",
+		})
+		.describe(
+			"The algorithms Entra's id_tokens may be signed with: asymmetric ones only, one RSA one at most, RS256 by default, the one Entra signs with.",
+		),
 	"clock-skew": setting
 		.duration("s")
 		.pipe(z.number().int().min(0).max(300))

@@ -7,7 +7,7 @@ const tenant = "72f988bf-86f1-41af-91ab-2d7cd011db47";
 const another = "11111111-2222-4333-8444-555555555555";
 const required = {
 	tenants: [tenant],
-	"client-id": "client",
+	"client-id": "aaaaaaaa-0000-4000-8000-00000000000a",
 	certificate: "cert",
 	"private-key": "key",
 };
@@ -29,7 +29,9 @@ it("gives each default Entra's own terms ask for", () => {
 	});
 });
 
-it("reads the tenant's ID in any case, in lowercase", () => {
+it("reads the tenant's and the application's ID in any case, in lowercase", () => {
+	const id = required["client-id"];
+	expect(read({ "client-id": id.toUpperCase() }).data?.["client-id"]).toBe(id);
 	expect(read({ tenants: [tenant.toUpperCase()] }).data?.tenants).toEqual([tenant]);
 });
 
@@ -60,6 +62,9 @@ it("refuses at boot a client without its ID, certificate or key, and a client se
 		for (const value of [undefined, "", " ", "a\uD800"]) {
 			expect(refusedAt({ [name]: value }), `${name} ${value}`).toEqual([name]);
 		}
+	}
+	for (const id of ["client", `${required["client-id"]} `, "REPLACE-CLIENT-ID"]) {
+		expect(refusedAt({ "client-id": id }), id).toEqual(["client-id"]);
 	}
 	expect(read({ "client-secret": "s" }).error?.issues).toEqual([
 		expect.objectContaining({ code: "unrecognized_keys", keys: ["client-secret"] }),
@@ -122,5 +127,17 @@ it("takes a clock skew of whole seconds from 0s to 5m, and only asymmetric algor
 	expect(["301s", "-1s", "1.5s", 30].map(skewOf)).toEqual(Array(4).fill(false));
 	for (const algorithms of [["HS256"], ["none"], []]) {
 		expect(read({ algorithms }).success, String(algorithms)).toBe(false);
+	}
+});
+
+it("refuses at boot two RSA algorithms at once, as Entra's keys, naming none, could be read under neither", () => {
+	for (const algorithms of [["RS256"], ["PS256"], ["RS256", "ES256"], ["ES256", "EdDSA"]]) {
+		expect(read({ algorithms }).success, String(algorithms)).toBe(true);
+	}
+	for (const algorithms of [
+		["RS256", "PS256"],
+		["RS256", "ES256", "RS384"],
+	]) {
+		expect(refusedAt({ algorithms }), String(algorithms)).toEqual(["algorithms"]);
 	}
 });

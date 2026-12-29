@@ -25,6 +25,7 @@ import { type Credential, credentialOf } from "./fixtures/certificates.ts";
 const tenant = "72f988bf-86f1-41af-91ab-2d7cd011db47";
 const another = "11111111-2222-4333-8444-555555555555";
 const oid = "00000000-0000-0000-66f3-3332eca7ea81";
+const client = "aaaaaaaa-0000-4000-8000-00000000000a";
 const authority = "https://login.test";
 const at = {
 	authorize: `${authority}/${tenant}/oauth2/v2.0/authorize`,
@@ -43,12 +44,18 @@ type Signer = Awaited<ReturnType<typeof testSigner>>;
 let entra: Signer;
 /** A key only another tenant's set publishes. */
 let elsewhere: Signer;
+/** Another key under the published one's ID: its signature does not hold. */
+let stranger: Signer;
+/** A published key of another kind. */
+let elliptic: Signer;
 let credential: Credential;
 let unpaired: Credential;
 beforeAll(async () => {
-	[entra, elsewhere, credential, unpaired] = await Promise.all([
+	[entra, elsewhere, stranger, elliptic, credential, unpaired] = await Promise.all([
 		testSigner("RS256", "e1"),
 		testSigner("RS256", "e2"),
+		testSigner("RS256", "e1"),
+		testSigner("ES256", "e3"),
 		credentialOf("rsa"),
 		credentialOf("rsa"),
 	]);
@@ -61,7 +68,7 @@ const idToken = (more: Record<string, unknown> = {}, key = entra) =>
 			Object.entries({
 				iss: issuer,
 				sub: "pairwise",
-				aud: "client",
+				aud: client,
 				tid: tenant,
 				oid,
 				nonce: "n",
@@ -98,7 +105,7 @@ async function open(world: { token?: Answer; settings?: Record<string, unknown> 
 			asked.push({ url, request, hosts: narrower.hosts });
 			const found =
 				url === at.keys
-					? answer({ keys: [entra.jwk] })
+					? answer({ keys: [entra.jwk, elliptic.jwk] })
 					: url === at.token
 						? (world.token ?? granted(await idToken()))
 						: answer({}, 404);
@@ -118,7 +125,7 @@ async function open(world: { token?: Answer; settings?: Record<string, unknown> 
 	});
 	const read = settings.parse({
 		tenants: [tenant],
-		"client-id": "client",
+		"client-id": client,
 		certificate: credential.cert,
 		"private-key": credential.key,
 		authority,
@@ -182,7 +189,7 @@ describe("idp-entra", () => {
 		};
 		const request = {
 			response_type: "code",
-			client_id: "client",
+			client_id: client,
 			redirect_uri: start.redirectUri,
 			scope: "openid profile",
 			state: "s",
@@ -213,15 +220,15 @@ describe("idp-entra", () => {
 				code: "c",
 				redirect_uri: start.redirectUri,
 				code_verifier: "v",
-				client_id: "client",
+				client_id: client,
 				client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
 			});
 			expect(request.credential).toBeUndefined();
 			const { payload } = await jwtVerify(assertion, publicKey, {
 				algorithms: ["PS256"],
 				audience: at.token,
-				issuer: "client",
-				subject: "client",
+				issuer: client,
+				subject: client,
 				currentDate: new Date(now),
 			});
 			expect(payload.exp).toBe(seconds + 300);
@@ -322,7 +329,7 @@ describe("idp-entra", () => {
 			"another nonce": { nonce: "other" },
 			"no nonce": { nonce: undefined },
 			"another audience": { aud: "other" },
-			"another audience beside the client": { aud: ["client", "other"], azp: "client" },
+			"another audience beside the client": { aud: [client, "other"], azp: client },
 			"another authorized party": { azp: "other" },
 			"no subject": { sub: undefined },
 			"no issue time": { iat: undefined },
@@ -333,6 +340,42 @@ describe("idp-entra", () => {
 		for (const [named, claims] of Object.entries(cases)) {
 			expect((await loginWith(claims)).came, named).toBe("refused");
 		}
+		expect((await loginWith({}, stranger)).came, "a forged signature").toBe("refused");
+		expect((await loginWith({}, elsewhere)).came, "an unpublished key").toBe("refused");
+		expect((await loginWith({}, elliptic)).came, "an algorithm not taken").toBe("refused");
+	});
+
+	it("goes by its settings: the assertion's lifetime, the algorithms and the clock allowance", async () => {
+		const settings = {
+			"client-assertion-lifetime": "10m",
+			algorithms: ["ES256"],
+			"clock-skew": "5s",
+		};
+		const cameTo = async (claims: Record<string, unknown>) => {
+			const world = await open({ settings, token: granted(await idToken(claims, elliptic)) });
+			return { ...world, came: await outcome(world.upstream.exchange(exchange())) };
+		};
+		const { upstream, asked, came } = await cameTo({ auth_time: seconds + 4 });
+		expect(came).toMatchObject({ subject: `${tenant}:${oid}` });
+		expect(upstream.clockSkewMs).toBe(5_000);
+		const body = asked.find((a) => a.url === at.token)?.request.body;
+		const assertion = new URLSearchParams(String(body)).get("client_assertion") ?? "";
+		const { payload } = await jwtVerify(assertion, new X509Certificate(credential.cert).publicKey, {
+			currentDate: new Date(now),
+		});
+		expect(payload.exp).toBe(seconds + 600);
+		for (const ahead of [{ auth_time: seconds + 6 }, { iat: seconds + 6 }]) {
+			expect((await cameTo(ahead)).came, JSON.stringify(ahead)).toBe("refused");
+		}
+		// By default, 30 seconds.
+		expect((await loginWith({ iat: seconds + 29 })).came).toMatchObject({ amr: ["pwd", "mfa"] });
+	});
+
+	it("takes the scope asked where the answer says none", async () => {
+		const { upstream } = await open({
+			token: granted(await idToken(), { scope: undefined }),
+		});
+		expect((await upstream.exchange(exchange())).tokens?.scope).toEqual(["openid", "profile"]);
 	});
 
 	it("refuses an answer without an id_token or a refusal, and is unavailable when Entra cannot be reached [oidc-core-3.1.3.5-a]", async () => {
@@ -363,7 +406,7 @@ describe("idp-entra", () => {
 			id_token_hint: "hint",
 			post_logout_redirect_uri: "https://app.example/bye",
 			state: "st",
-			client_id: "client",
+			client_id: client,
 		});
 		expect([upstream.refresh, upstream.delegation]).toEqual([undefined, undefined]);
 	});
