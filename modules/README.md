@@ -130,6 +130,7 @@ What each module contains is described by that module's contract card (each modu
 | GitHub upstreams | contribution / setting | idp-github |
 | Google upstreams | contribution / setting | idp-google |
 | Apple upstreams | contribution / setting | idp-apple |
+| Microsoft Entra ID upstreams: the tenant's work accounts, named by tenant and object ID | contribution / setting | idp-entra |
 | Keeping a federation login's upstream tokens, handing them to receiving clients, logging a session out of one upstream, and the end of session of a session's first upstream | contract / setting | federation-tokens |
 | Receiving upstream tokens, returns after an upstream logout (client metadata fields) | vocabulary / setting | federation-tokens |
 | Holding upstream credentials for clients apart from sessions: intents and their steps, the browser routes, the upstream token, status, renewal, revocation | contract / setting | federation-grants |
