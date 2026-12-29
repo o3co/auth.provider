@@ -1,0 +1,26 @@
+{
+	"name": "@mod/idp-entra",
+	"private": true,
+	"license": "Apache-2.0",
+	"type": "module",
+	"kind": "feature",
+	"optIn": true,
+	"sampleOf": "@mod/upstreams",
+	"exports": {
+		"./module": "./src/module.ts"
+	},
+	"dependencies": {
+		"@mod/external-jwt": "workspace:*",
+		"@mod/kernel": "workspace:*",
+		"@mod/outbound": "workspace:*",
+		"@mod/outbound-policy": "workspace:*",
+		"@mod/upstream-client": "workspace:*",
+		"@mod/upstreams": "workspace:*",
+		"@mod/url-setting": "workspace:*",
+		"zod": "4.6.7"
+	},
+	"devDependencies": {
+		"jose": "6.2.15",
+		"vitest": "5.0.5"
+	}
+}
