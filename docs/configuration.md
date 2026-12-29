@@ -1036,14 +1036,14 @@ From `@mod/idp-entra`.
 
 | Key | Type | Default | Required | Description |
 |---|---|---|---|---|
-| `federation.idps.<name>.tenants` | list of string |  | yes | The Entra tenant whose users log in, by its tenant ID; exactly one. |
-| `federation.idps.<name>.client-id` | string |  | yes | The application (client) ID this provider is registered under in the tenant. |
+| `federation.idps.<name>.tenants` | list of string |  | yes | The Entra tenant whose directory's users log in, its guests among them, by its tenant ID; exactly one. |
+| `federation.idps.<name>.client-id` | string |  | yes | The application (client) ID of the app registration, whose ID tokens must carry the optional claims `auth_time` and `amr`. |
 | `federation.idps.<name>.certificate` | string |  | yes | The certificate uploaded to the app registration, as PEM; Entra judges its dates. |
 | `federation.idps.<name>.private-key` | string |  | yes | The certificate's own key, as PKCS8 PEM, RSA of 2048 bits or more, that signs the client's assertions. |
 | `federation.idps.<name>.client-assertion-alg` | PS256 | `PS256` |  | The algorithm the client's assertions are signed with. |
 | `federation.idps.<name>.client-assertion-lifetime` | string | `5m` |  | How long a client's assertion is good for: 5m to 10m, as Entra asks. |
-| `federation.idps.<name>.authority` | string | `https://login.microsoftonline.com` |  | The origin every Entra endpoint, issuer and key set is under; Microsoft's global cloud unless named. |
-| `federation.idps.<name>.algorithms` | list of RS256 \| RS384 \| RS512 \| PS256 \| PS384 \| PS512 \| ES256 \| ES384 \| ES512 \| EdDSA | `["RS256"]` |  | The algorithms Entra's id_tokens may be signed with: asymmetric ones only, RS256 by default, the one Entra signs with. |
+| `federation.idps.<name>.authority` | string | `https://login.microsoftonline.com` |  | The origin every Entra endpoint and key set is under, and the one its issuer names; Microsoft's global cloud unless named. |
+| `federation.idps.<name>.algorithms` | list of RS256 \| RS384 \| RS512 \| PS256 \| PS384 \| PS512 \| ES256 \| ES384 \| ES512 \| EdDSA | `["RS256"]` |  | The algorithms Entra's id_tokens may be signed with: asymmetric ones only, one RSA one at most, RS256 by default, the one Entra signs with. |
 | `federation.idps.<name>.clock-skew` | string | `30s` |  | How far Entra's clock may be from ours, for its id_token's times: 0s to 5m. |
 
 ### federation.idps.<name> (type = github)
