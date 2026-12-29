@@ -17,13 +17,13 @@ export const landedStatus = (): number =>
 export interface IdpScene {
 	/** The IdP's name: its path segment, and the first half of a user's upstream link. */
 	readonly name: string;
-	/** OpenID Connect (the default), or GitHub's, Google's or Apple's own at `issuer`, standing for their hosts. */
-	readonly type?: "oidc" | "github" | "google" | "apple";
+	/** OpenID Connect (the default), or GitHub's, Google's, Apple's or Entra's (`entraIdp`) own at `issuer`, standing for their hosts. */
+	readonly type?: "oidc" | "github" | "google" | "apple" | "entra";
 	readonly issuer: string;
 	/** GitHub only: its `issuer` setting left out, whatever `issuer` here says of its endpoints. */
 	readonly issuerUnset?: true;
 	readonly clientId: string;
-	/** Required by every type but Apple, which takes it or `signing`. */
+	/** Required by every type but Apple, which takes it or `signing`, and Entra, which takes `entra`. */
 	readonly clientSecret?: string;
 	/** OpenID Connect only: reads UserInfo after each login (`readsUserinfo`). */
 	readonly readUserinfo?: boolean;
@@ -40,6 +40,16 @@ export interface IdpScene {
 		/** PKCS8 PEM. */
 		readonly privateKey?: string;
 	};
+	/** Entra only: the tenants named, and what the client authenticates with. */
+	readonly entra?: {
+		readonly tenants: readonly string[];
+		/** PEM. */
+		readonly certificate: string;
+		/** The certificate's key, in PKCS8 PEM. */
+		readonly privateKey: string;
+	};
+	/** The upstream's amr values the deployment takes, each mapped to its own; none by default. */
+	readonly upstreamAmr?: Readonly<Record<string, string>>;
 }
 
 /** What a federation grant may be for: one IdP, the scopes the user may be asked for. */
@@ -61,6 +71,9 @@ export const linkStepUpPage = "federation:link-step-up-page";
 
 /** The need for an OpenID Connect IdP that reads its upstream's UserInfo after each login. */
 export const readsUserinfo = "federation:reads-userinfo";
+
+/** The need for an IdP of Entra's own type. */
+export const entraIdp = "federation:entra";
 
 /** Federation grants: the consent page and the connections offered. */
 export interface GrantsPart {

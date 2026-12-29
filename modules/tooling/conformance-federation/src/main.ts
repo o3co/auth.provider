@@ -3,6 +3,7 @@ import "./legacy.ts";
 
 export {
 	type ConnectionScene,
+	entraIdp,
 	type FederationPart,
 	type FederationScene,
 	federationScene,

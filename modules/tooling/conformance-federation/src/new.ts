@@ -38,6 +38,15 @@ function settingsOf(idp: IdpScene): Record<string, unknown> {
 				"token-endpoint": `${idp.issuer}/token`,
 				"jwks-uri": `${idp.issuer}/oauth2/v3/certs`,
 			};
+		case "entra":
+			return {
+				type: "entra",
+				"client-id": idp.clientId,
+				authority: idp.issuer,
+				tenants: idp.entra?.tenants,
+				certificate: idp.entra?.certificate,
+				"private-key": idp.entra?.privateKey,
+			};
 		default:
 			return {
 				type: "oidc",
@@ -83,6 +92,7 @@ const setUp = (part: FederationPart, _: unknown, modules: readonly string[]): Ne
 		...(part.idps.some((idp) => idp.type === "github") ? ["@mod/idp-github"] : []),
 		...(part.idps.some((idp) => idp.type === "google") ? ["@mod/idp-google"] : []),
 		...(part.idps.some((idp) => idp.type === "apple") ? ["@mod/idp-apple"] : []),
+		...(part.idps.some((idp) => idp.type === "entra") ? ["@mod/idp-entra"] : []),
 		...(part.keepsUpstreamTokens ? ["@mod/federation-tokens"] : []),
 		...(part.grants ? ["@mod/federation-grants", "@mod/federation-grants-connect"] : []),
 	],
@@ -90,7 +100,15 @@ const setUp = (part: FederationPart, _: unknown, modules: readonly string[]): Ne
 	store: "volatile",
 	config: {
 		federation: {
-			idps: Object.fromEntries(part.idps.map((idp) => [idp.name, settingsOf(idp)])),
+			idps: Object.fromEntries(
+				part.idps.map((idp) => [
+					idp.name,
+					{
+						...settingsOf(idp),
+						...(idp.upstreamAmr ? { "upstream-amr": idp.upstreamAmr } : {}),
+					},
+				]),
+			),
 			...(part.landing ? { landing: part.landing } : {}),
 			...(part.heldPage ? { "held-page": part.heldPage } : {}),
 		},
