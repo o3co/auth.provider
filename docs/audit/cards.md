@@ -464,6 +464,7 @@ Each workspace package, by the directory under `modules` it lies in, with its ki
   - `revocation-boundary` (`src/revocation-boundary`): the fault scenes of a subject's revocation boundary refusing, from any instance, the exchange of a token given before it (`guarantee-4-e`), the boundary written through the ledger's route.
 - `@mod/conformance-federation` (verification, `modules/tooling/conformance-federation`): Owns the conformance scenes of the federation area: logging a browser in through an upstream OpenID Connect IdP, Google, Apple, or GitHub's OAuth, the audit events of those logins, and a start while the store fails.
   - `descriptions` (`src/descriptions`): the fault scenes of an OpenID Connect IdP whose description cannot be read at boot, each a deployment of its own on one Redis.
+  - `entra` (`src/entra`): Owns the scenes of a login through Entra, one tenant's: its users known by object ID alone, the client's assertion, what an id_token must say, a second factor taken on Entra's word, the logout there, and the settings boot refuses.
   - `faults` (`src/faults`): what the area's fault scenes share in its words, its scene and the store writes a fault is about; the deployment, the waits and the repointing around a fault are `conformance`'s (`fault-scene`).
   - `freshness` (`src/freshness`): the scenes of a federation login meeting a client's demand for a fresh login.
   - `grants` (`src/grants`): the scenes of federation grants.
