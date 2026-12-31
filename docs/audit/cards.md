@@ -288,7 +288,7 @@ Each workspace package, by the directory under `modules` it lies in, with its ki
 
 ## passkey
 
-- `@mod/device-passkeys` (feature, `modules/passkey/device-passkeys`): Owns what a device-bound login is: a passkey registered on a device, used on it, with a proof the device's own key signs in the same request. It adds `hwk` to that login's amr.
+- `@mod/device-passkeys` (feature, `modules/passkey/device-passkeys`): Owns what a device-bound login is, and adds `hwk` to its amr: a passkey login whose request also holds a proof by the key of the device that passkey was registered on.
   - `evidence` (`src/evidence`): whether a passkey login is device-bound, judged by the device proof beside its assertion.
   - `proof` (`src/proof`): the device proof, a JWT a device key signs beside a passkey.
 - `@mod/login-passkey` (feature, `modules/passkey/login-passkey`): Provides the passkey login into a browser session: options whose challenge only the browser that asked redeems, then the assertion, which opens a session for its subject through `login-gates`. Its internal modules: `routes` (the two routes and the assertion), `opening` (the checks after it and the session), `facts` (the login's facts), `audited` (what it records), `gate` (`credential-policy`).

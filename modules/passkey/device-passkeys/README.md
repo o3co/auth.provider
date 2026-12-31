@@ -1,7 +1,7 @@
 # device-passkeys
 
 ## Responsibilities
-- Owns what a device-bound login is: a passkey registered on a device, used on it, with a proof the device's own key signs in the same request. It adds `hwk` to that login's amr.
+- Owns what a device-bound login is, and adds `hwk` to its amr: a passkey login whose request also holds a proof by the key of the device that passkey was registered on.
 - Internal modules, each as its own card says: `proof` and `evidence`.
 
 ## Not here
@@ -18,11 +18,11 @@
 - Operator section: `issuers` (required: the entries of `jwt-bearer.issuers` whose signers are devices, each linked, its keys contributed); `proof-lifetime` (`10s` to `5m`, default `60s`); `hwk-requires-user-verification` (default true).
 
 ## Invariants
-- `hwk` here says that one request held a proof by a key the ledger says is in hardware, and a passkey registered on that device, used with user verification. It says nothing of how the passkey itself is kept, nor that the two were in one place: an assertion carried from another device while the device's key signs is device-bound too.
+- `hwk` here says that one request held a proof by a key the ledger says is in hardware, and an assertion by a passkey registered on that device, whose authenticator said it verified the user. It says nothing of how the passkey itself is kept, nor that the two were in one place: an assertion carried from another device while the device's key signs is device-bound too.
 - A login with no `device_proof` is as if this module were not composed; one with a proof that does not hold is refused, never taken without it.
 - A device is one signer of one issuer, named by the digest `proof` makes. Another module's registrations, and a device's under another issuer, are never its own.
 - With `hwk-requires-user-verification = false`, a passkey used without user verification counts too, and every start warns `device-passkeys.user_verification_not_required`.
-- Boot is refused on an issuer whose signers cannot prove, where no binding composed proves a key (`dpop` does), and on two modules at `secondFactorHolding`, naming them.
+- Boot is refused, with every reason at once, on each issuer whose signers cannot prove, where no binding composed proves a key (`dpop` does), and on two modules at `secondFactorHolding`, naming them.
 - Holds no state, so it is safe on many instances.
 
 ## Deployment
@@ -36,4 +36,4 @@
 - device: one signer of an issuer the section names.
 - device key: a key the ledger answers for that signer.
 - device proof: a JWT a device key signs, beside a passkey.
-- device-bound: of a login whose proof and passkey are the same device's.
+- device-bound: of a login that gets `hwk` here.

@@ -452,6 +452,10 @@ export const coverage: Coverage = {
 			why: "the issuer an assertion's `iss` is matched with, never fetched; its keys come from `jwks-uri`",
 		},
 		{
+			key: "device-passkeys.issuers",
+			why: "names of `jwt-bearer.issuers`' entries, none reached",
+		},
+		{
 			key: "clients-cimd.allow-any-host",
 			why: "a switch that names no host: documents are fetched where a client id points",
 		},

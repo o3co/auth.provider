@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { type SignerProofs, signerProofs } from "@mod/jwt-bearer";
-import type { BuildContext } from "@mod/kernel";
+import type { SignerProofs } from "@mod/jwt-bearer";
+import type { Refusal } from "@mod/kernel";
 import { deviceProofType } from "../contract.ts";
 import type { Settings } from "../section.ts";
 
@@ -19,7 +19,7 @@ export interface ProofAsk {
 	readonly purpose: "login";
 	/** The WebAuthn challenge it must name, in canonical form. */
 	readonly challenge: string;
-	/** The client it must name, which its issuer's `client` must allow. */
+	/** The client it must name. */
 	readonly client: string;
 	/** Which of the device's keys may verify it, by thumbprint. */
 	readonly holds: (thumbprint: string) => boolean;
@@ -62,7 +62,6 @@ export function provingWith(
 			entries: issuers,
 			maxLifetimeMs: seconds * 1000,
 			holds,
-			client,
 		});
 		if (proved.kind === "invalid") return refused("untrusted_device");
 		const { entry, signer, subject, hardware, claims } = proved;
@@ -73,18 +72,14 @@ export function provingWith(
 	};
 }
 
-/** What `provingIn` takes from the build context. */
-export const provingTakes = [signerProofs] as const;
-
-/** The check over the assembly's signers; refuses boot on an issuer whose signers cannot prove. */
-export const provingIn = async (c: BuildContext<Settings>): Promise<ProveDevice> => {
-	const proofs = await c.get(signerProofs);
-	const refusals = c.section.issuers.flatMap((entry, at) => {
+/** The refusals of boot for the section's issuers whose signers cannot prove, each at its place. */
+export const provingRefusals = (
+	proofs: Pick<SignerProofs, "proving">,
+	issuers: Settings["issuers"],
+): readonly Refusal[] =>
+	issuers.flatMap((entry, at) => {
 		const told = proofs.proving(entry);
 		return told.kind === "proving"
 			? []
 			: [{ where: `device-passkeys.issuers.${at}`, reason: told.reason }];
 	});
-	if (refusals.length > 0) return c.refuseAll(refusals);
-	return provingWith(proofs, c.section);
-};

@@ -28,11 +28,18 @@ const tablets = "https://tablets.example";
 const challenge = "c".repeat(43);
 const client = { id: "app" } as Client;
 const binding: Binding = { member: "jkt", confirmation: "device-key", tokenType: "DPoP" };
+/** Of a kind that proves no key, though its confirmation reads the same. */
+const certificate: Binding = { ...binding, member: "x5t#S256", tokenType: "Bearer" };
+const now = 1_800_000_000_000;
 const digest = (entry: string, signer: string) =>
 	createHash("sha256")
 		.update(JSON.stringify([entry, signer]))
 		.digest("base64url");
-const registrar = { by: "device-passkeys", id: digest(phones, "phone-1") };
+const registeredBy = (entry: string, signer: string) => ({
+	by: "device-passkeys",
+	id: digest(entry, signer),
+});
+const registrar = registeredBy(phones, "phone-1");
 
 type Asserted = Parameters<PasskeyEvidence["judge"]>[1];
 type Request = Parameters<PasskeyEvidence["judge"]>[2];
@@ -57,7 +64,9 @@ async function serve(
 	section: Record<string, unknown> = {},
 	given: { readonly provesKeys?: boolean; readonly readings?: readonly string[] } = {},
 ) {
-	const state = { answer: proved as SignerProof | "unavailable" };
+	// The key the proof is signed with, by its thumbprint.
+	const state = { answer: proved as SignerProof | "unavailable", key: "device-key" };
+	const held: string[] = [];
 	const asked: { proof: string; ask: Parameters<SignerProofs["verify"]>[1] }[] = [];
 	const { log, lines } = recordingLog();
 	const recorded = auditStandIn();
@@ -72,6 +81,7 @@ async function serve(
 				verify: async (proof, ask) => {
 					asked.push({ proof, ask });
 					if (state.answer === "unavailable") throw new Unavailable("jwt-bearer");
+					if (ask.holds && !ask.holds(state.key)) return { kind: "invalid", reason: "untrusted" };
 					return state.answer;
 				},
 			})),
@@ -79,7 +89,7 @@ async function serve(
 				() =>
 					({
 						provesKeys: () => given.provesKeys ?? true,
-						provesKey: (of, thumbprint) => of?.confirmation === thumbprint,
+						provesKey: (of, thumbprint) => of?.member === "jkt" && of.confirmation === thumbprint,
 					}) as Partial<SenderBindings> as SenderBindings,
 			),
 			m.provide(contributed).by(async (c) => ({
@@ -87,14 +97,20 @@ async function serve(
 				types: await c.collect(signerProofTypes),
 			})),
 			...(given.readings ?? []).map((declaredBy) =>
-				m.contribute(secondFactorHolding).by(() => ({ declaredBy, held: async () => false })),
+				m.contribute(secondFactorHolding).by(() => ({
+					declaredBy,
+					held: async (subject) => {
+						held.push(subject);
+						return true;
+					},
+				})),
 			),
 		],
 	);
 	const app = await assemble({
 		modules: [recorded.module, standIns, devicePasskeys],
 		config: { ...kernelConfig(), "device-passkeys": { issuers: [tablets, phones], ...section } },
-		runtime: quietRuntime({ log }),
+		runtime: quietRuntime({ log, clock: { now: () => now } }),
 	});
 	const { evidence, types } = app.get(contributed);
 	const judge = (
@@ -103,22 +119,20 @@ async function serve(
 		request: Request = { client, binding },
 	) => (evidence[0] as PasskeyEvidence).judge(proof, { ...asserted, ...over }, request);
 	const warned = lines().map(({ event }) => event);
-	return { state, asked, warned, events: recorded.events, evidence, types, judge };
+	return { state, asked, held, warned, events: recorded.events, evidence, types, judge };
 }
 
-const loggedIn = (result: string, entry = phones) => [
-	expect.objectContaining({
-		kind: "device_passkey.login",
-		subject: "alice",
-		attributes: { client: "app", entry, result },
-	}),
-];
-const refusedFor = (reason: string) => [
-	expect.objectContaining({
-		kind: "device_passkey.login.refused",
-		attributes: { client: "app", reason },
-	}),
-];
+const loggedIn = (result: string, entry = phones) => ({
+	kind: "device_passkey.login",
+	at: now,
+	subject: "alice",
+	attributes: { client: "app", entry, result },
+});
+const refusedFor = (reason: string) => ({
+	kind: "device_passkey.login.refused",
+	at: now,
+	attributes: { client: "app", reason },
+});
 
 describe("a device proof beside a passkey login", () => {
 	it("is one member of the grant that may add hwk, its type declared as no assertion's", async () => {
@@ -133,10 +147,19 @@ describe("a device proof beside a passkey login", () => {
 	it("adds hwk for a passkey registered on the device, a key in hardware and a verified user", async () => {
 		const s = await serve();
 		expect(await s.judge()).toEqual({ kind: "adds", amr: ["hwk"] });
-		expect(s.events).toEqual(loggedIn("bound"));
+		expect(s.events).toStrictEqual([loggedIn("bound")]);
 	});
 
-	it("is verified for the section's issuers and lifetime, the client, and the key the request proves alone", async () => {
+	it("adds hwk for whichever device and issuer both keys name", async () => {
+		const s = await serve();
+		s.state.answer = { ...proved, entry: tablets, signer: "tablet-9" };
+		expect(await s.judge()).toEqual({ kind: "none" });
+		const own = { registrar: registeredBy(tablets, "tablet-9") };
+		expect(await s.judge("a.b.c", own)).toEqual({ kind: "adds", amr: ["hwk"] });
+		expect(s.events).toStrictEqual([loggedIn("not_bound", tablets), loggedIn("bound", tablets)]);
+	});
+
+	it("is verified as a device proof, for the section's issuers and lifetime", async () => {
 		const s = await serve({ "proof-lifetime": "2m" });
 		await s.judge();
 		expect(s.asked).toEqual([
@@ -146,14 +169,17 @@ describe("a device proof beside a passkey login", () => {
 					typ: deviceProofType,
 					entries: [tablets, phones],
 					maxLifetimeMs: 120_000,
-					client: "app",
 					holds: expect.any(Function),
 				},
 			},
 		]);
-		const holds = s.asked[0]?.ask.holds;
-		expect(holds?.("device-key")).toBe(true);
-		expect(holds?.("another-key")).toBe(false);
+	});
+
+	it("is refused where another key than the one the request proves signs it", async () => {
+		const s = await serve();
+		s.state.key = "another-key";
+		expect(await s.judge()).toEqual({ kind: "refused" });
+		expect(s.events).toStrictEqual([refusedFor("untrusted_device")]);
 	});
 
 	it("lives a minute at most where the section does not say", async () => {
@@ -166,13 +192,13 @@ describe("a device proof beside a passkey login", () => {
 		["registered through no one", { registrar: undefined as never }, {}, "not_bound"],
 		[
 			"registered on another device",
-			{ registrar: { ...registrar, id: digest(phones, "phone-2") } },
+			{ registrar: registeredBy(phones, "phone-2") },
 			{},
 			"not_bound",
 		],
 		[
 			"registered on a device of the same name of another issuer",
-			{ registrar: { ...registrar, id: digest(tablets, "phone-1") } },
+			{ registrar: registeredBy(tablets, "phone-1") },
 			{},
 			"not_bound",
 		],
@@ -188,7 +214,7 @@ describe("a device proof beside a passkey login", () => {
 		const s = await serve();
 		s.state.answer = { ...proved, ...of };
 		expect(await s.judge("a.b.c", over)).toEqual({ kind: "none" });
-		expect(s.events).toEqual(loggedIn(result));
+		expect(s.events).toStrictEqual([loggedIn(result)]);
 	});
 
 	it.each<[string, Record<string, unknown>]>([
@@ -202,29 +228,36 @@ describe("a device proof beside a passkey login", () => {
 		const s = await serve();
 		s.state.answer = { ...proved, claims: { ...claims, ...other } };
 		expect(await s.judge()).toEqual({ kind: "refused" });
-		expect(s.events).toEqual(refusedFor("another_use"));
+		expect(s.events).toStrictEqual([refusedFor("another_use")]);
 	});
 
 	it("is refused where its signer is not trusted, telling jwt-bearer's reason to no one", async () => {
 		const s = await serve();
 		s.state.answer = { kind: "invalid", reason: "unknown subject" };
 		expect(await s.judge()).toEqual({ kind: "refused" });
-		expect(s.events).toEqual(refusedFor("untrusted_device"));
+		expect(s.events).toStrictEqual([refusedFor("untrusted_device")]);
 	});
 
 	it("is refused where its device is another subject's", async () => {
 		const s = await serve();
 		s.state.answer = { ...proved, subject: "bob" };
 		expect(await s.judge()).toEqual({ kind: "refused" });
-		expect(s.events).toEqual(refusedFor("another_subject"));
+		expect(s.events).toStrictEqual([refusedFor("another_subject")]);
 	});
 
-	it("is refused, its keys never asked for, where the request proves no key", async () => {
-		const s = await serve();
-		expect(await s.judge("a.b.c", {}, { client })).toEqual({ kind: "refused" });
-		expect(s.asked).toEqual([]);
-		expect(s.events).toEqual(refusedFor("unbound"));
-	});
+	it.each<[string, Request]>([
+		["none", { client }],
+		["a certificate", { client, binding: certificate }],
+	])(
+		"is refused, its keys never asked for, where the request's binding is %s",
+		async (_, request) => {
+			const s = await serve();
+			s.state.answer = "unavailable";
+			expect(await s.judge("a.b.c", {}, request)).toEqual({ kind: "refused" });
+			expect(s.asked).toEqual([]);
+			expect(s.events).toStrictEqual([refusedFor("unbound")]);
+		},
+	);
 
 	it("is refused, its keys never asked for, where it is no string or longer than 8192 characters", async () => {
 		const s = await serve();
@@ -232,7 +265,7 @@ describe("a device proof beside a passkey login", () => {
 			expect(await s.judge(proof)).toEqual({ kind: "refused" });
 		}
 		expect(s.asked).toEqual([]);
-		expect(s.events).toEqual(Array(5).fill(refusedFor("malformed")[0]));
+		expect(s.events).toStrictEqual(Array(5).fill(refusedFor("malformed")));
 		expect(await s.judge("a".repeat(8192))).toEqual({ kind: "adds", amr: ["hwk"] });
 	});
 
@@ -255,16 +288,37 @@ const refusalsOf = async (served: Promise<unknown>) => {
 };
 
 describe("the section", () => {
-	it("takes a passkey used without user verification where it says so, and warns at every start", async () => {
-		const s = await serve({ "hwk-requires-user-verification": false });
-		expect(await s.judge("a.b.c", { userVerified: false })).toEqual({ kind: "adds", amr: ["hwk"] });
-		expect(s.warned).toContain("device-passkeys.user_verification_not_required");
+	it("takes a passkey used without user verification where it says so, and that alone, and warns at every start", async () => {
+		for (let start = 0; start < 2; start++) {
+			const s = await serve({ "hwk-requires-user-verification": false });
+			const unverified = { userVerified: false };
+			expect(await s.judge("a.b.c", unverified)).toEqual({ kind: "adds", amr: ["hwk"] });
+			const elsewhere = { ...unverified, registrar: registeredBy(phones, "phone-2") };
+			expect(await s.judge("a.b.c", elsewhere)).toEqual({ kind: "none" });
+			s.state.answer = { ...proved, hardware: false };
+			expect(await s.judge("a.b.c", unverified)).toEqual({ kind: "none" });
+			expect(s.warned).toEqual(["device-passkeys.user_verification_not_required"]);
+		}
 		expect((await serve()).warned).toEqual([]);
 	});
 
-	it("refuses boot on each issuer whose signers cannot prove, at its place, never by its value", async () => {
-		expect(await refusalsOf(serve({ issuers: [phones, "https://written.example"] }))).toEqual([
-			{ where: "device-passkeys.issuers.1", reason: "its subject is not linked" },
+	it("refuses boot with every reason at once: each issuer whose signers cannot prove, by its place alone, no binding that proves a key, and two that tell who holds a second factor", async () => {
+		const reason = "its subject is not linked";
+		const served = serve(
+			{ issuers: ["https://one.example", phones, "https://two.example"] },
+			{ provesKeys: false, readings: ["one", "two"] },
+		);
+		expect(await refusalsOf(served)).toEqual([
+			{ where: "device-passkeys.issuers.0", reason },
+			{ where: "device-passkeys.issuers.2", reason },
+			{
+				where: "device-passkeys",
+				reason: "a device proof needs a sender binding that proves a key: compose dpop",
+			},
+			{
+				where: "device-passkeys",
+				reason: "more than one module tells who holds a second factor: one, two",
+			},
 		]);
 	});
 
@@ -278,18 +332,14 @@ describe("the section", () => {
 		expect(first?.where).toBe(`device-passkeys.${key}`);
 	});
 
-	it("refuses boot where no binding proves a key", async () => {
-		const [first, ...rest] = await refusalsOf(serve({}, { provesKeys: false }));
-		expect(first).toEqual({
-			where: "device-passkeys",
-			reason: "a device proof needs a sender binding that proves a key: compose dpop",
-		});
-		expect(rest).toEqual([]);
+	it("refuses boot where no binding proves a key alone, and on two readings of second factors alone", async () => {
+		expect(await refusalsOf(serve({}, { provesKeys: false }))).toHaveLength(1);
+		expect(await refusalsOf(serve({}, { readings: ["one", "two"] }))).toHaveLength(1);
 	});
 
-	it("refuses boot where two modules tell who holds a second factor, naming both", async () => {
-		await serve({}, { readings: ["one"] });
-		const [first] = await refusalsOf(serve({}, { readings: ["one", "two"] }));
-		expect(first?.reason).toBe("more than one module tells who holds a second factor: one, two");
+	it("takes one that tells who holds a second factor, and asks it nothing at a login", async () => {
+		const s = await serve({}, { readings: ["one"] });
+		expect(await s.judge()).toEqual({ kind: "adds", amr: ["hwk"] });
+		expect(s.held).toEqual([]);
 	});
 });
