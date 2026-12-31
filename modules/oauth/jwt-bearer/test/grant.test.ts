@@ -679,6 +679,24 @@ describe("jwt-bearer", () => {
 		expect(errorOf(await s.grant(signed))).toBe("invalid_grant");
 	});
 
+	it("takes an assertion signed with ML-DSA by an issuer's written key of that algorithm", async () => {
+		const signer = await testSigner("ML-DSA-65");
+		const entry = (alg: string) => [
+			{ ...trustedUpstream[0], keys: [{ alg, "public-key": signer.pem }] },
+		];
+		const s = await serve(undefined, issuer, undefined, entry("ML-DSA-65"));
+		expect(errorOf(await s.grant(await signer.sign({ ...base, jti: "pq-1" })))).toBe("issued");
+		const other = await testSigner("ML-DSA-65");
+		expect(errorOf(await s.grant(await other.sign({ ...base, jti: "pq-2" })))).toBe(
+			"invalid_grant",
+		);
+		for (const alg of ["ML-DSA-44", "EdDSA"]) {
+			const unfit = await serve(undefined, issuer, undefined, entry(alg));
+			const signed = await signer.sign({ ...base, jti: `pq-${alg}` });
+			expect(errorOf(await unfit.grant(signed)), alg).toBe("invalid_grant");
+		}
+	});
+
 	it("takes the one key that fits: none or more than one is a refusal", async () => {
 		const two = [
 			{
