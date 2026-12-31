@@ -2,6 +2,7 @@ import { type Client, clients } from "@mod/clients";
 import { issuer } from "@mod/issuer";
 import { type BuildContext, type Clock, type Log, type Random, Unavailable } from "@mod/kernel";
 import { type Keys, keys } from "@mod/keys";
+import { idTokenAlgOf } from "@mod/oidc";
 import { DestinationRefused, isOutboundUnavailable, type Outbound, outbound } from "@mod/outbound";
 import type { Session } from "@mod/session";
 import {
@@ -51,6 +52,8 @@ export interface NoticeParts {
 	readonly keys: Pick<Keys, "sign">;
 	readonly outbound: Outbound;
 	readonly clients: { find(id: string): Promise<Client | undefined> };
+	/** The algorithm of a client's ID tokens, which its logout token is signed with. */
+	readonly idTokenAlgOf: (client: Client) => string;
 	readonly issuer: string;
 	readonly pending: PendingNotices;
 	readonly bodies: NoticeBodies;
@@ -83,7 +86,7 @@ const clientsOwn = (error: unknown) =>
 export function noticesOver(p: NoticeParts) {
 	const tokenId = () => Buffer.from(p.random.bytes(16)).toString("base64url");
 	/** The logout token for a notice, issued now. */
-	const logoutToken = (fields: Fields, withSession: boolean) => {
+	const logoutToken = (fields: Fields, algorithm: string, withSession: boolean) => {
 		const iat = Math.floor(p.clock.now() / 1000);
 		return p.keys.sign(
 			{
@@ -97,6 +100,7 @@ export function noticesOver(p: NoticeParts) {
 				...(withSession ? { sid: fields.session } : {}),
 			},
 			"logout+jwt",
+			{ algorithm },
 		);
 	};
 	/** The client's answer to the token posted as a form, or the refusal of `outbound`'s policy. */
@@ -113,10 +117,16 @@ export function noticesOver(p: NoticeParts) {
 	/** One try at telling the client; a notice settled either way is done, and one to try again throws. */
 	const attempt = async (fields: Fields, done: () => Promise<void>): Promise<void> => {
 		const { client } = fields;
-		const registered = (await p.clients.find(client))?.section(registration);
-		const uri = registered?.["backchannel-logout-uri"];
-		if (!registered || uri === undefined) return done();
-		const token = await logoutToken(fields, registered["backchannel-logout-session-required"]);
+		const record = await p.clients.find(client);
+		if (!record) return done();
+		const registered = record.section(registration);
+		const uri = registered["backchannel-logout-uri"];
+		if (uri === undefined) return done();
+		const token = await logoutToken(
+			fields,
+			p.idTokenAlgOf(record),
+			registered["backchannel-logout-session-required"],
+		);
 		const answer = await posted(uri, token);
 		if (DestinationRefused.is(answer)) {
 			p.log.warn("rp-logout.backchannel_refused", { client, reason: answer.reason });
@@ -280,6 +290,7 @@ export type Notices = ReturnType<typeof noticesOver>;
 /** What `noticesFrom` takes from the composition. */
 export const noticesTakes = [
 	keys,
+	idTokenAlgOf,
 	outbound,
 	clients,
 	issuer,
@@ -296,6 +307,7 @@ export async function noticesFrom(c: BuildContext<Settings>): Promise<Notices> {
 		keys: await c.get(keys),
 		outbound: await c.get(outbound),
 		clients: await c.get(clients),
+		idTokenAlgOf: await c.get(idTokenAlgOf),
 		issuer: (await c.get(issuer)).url,
 		pending: await c.get(pendingNotices),
 		bodies: await c.get(noticeBodies),

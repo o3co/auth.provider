@@ -61,6 +61,7 @@ it("tries each notice once a sweep, a replaced entry met again in the same pass 
 			},
 		},
 		clients: { find: async () => client },
+		idTokenAlgOf: () => "RS256",
 		issuer: "https://as.example",
 		pending: memoryRecords<string>(() => now, { shards: 1, perShard: 1 }).deferred,
 		bodies,
