@@ -351,5 +351,6 @@ A space that keeps a digest over an input including a random or per-request valu
 - **Left to you:**
   - Rotating keys as the [runbook](runbook.md#rotating-the-signing-key) describes.
   - Writing `oidc.id-token-alg` other than `RS256`, with a `keys.signing` key of that algorithm. The metadata then lists no `RS256` (OpenID Connect Discovery 1.0 §3), and a relying party that registered no algorithm, and so expects `RS256`, gets ID tokens signed with yours; each start warns `oidc.id_token_alg_not_rs256`.
+  - Signing with EdDSA or ES256: elliptic curves under 384 bits are being withdrawn from signing, and each start warns `keys.signing_algorithm_deprecated`.
   - The strength of a sealing of your own, contributed to `upstream-handoff`'s `handoffSealing` in place of `upstream-handoff-seal`.
   - Retiring a sealing key only after a `reseal` run that exited 0, as the [runbook](runbook.md#rotating-the-sealing-key) describes. A value a removed key still sealed becomes unavailable until the key is put back.

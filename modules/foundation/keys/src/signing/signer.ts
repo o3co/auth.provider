@@ -1,3 +1,5 @@
+import { sign as signBytes } from "node:crypto";
+import { promisify } from "node:util";
 import type { Log } from "@mod/kernel";
 import { isCanonicalJws, verifiedPayload } from "@mod/public-keys";
 import {
@@ -18,6 +20,23 @@ function headerOf(token: string): ProtectedHeaderParameters | undefined {
 	} catch {
 		return undefined;
 	}
+}
+
+const signedByPlatform = promisify(signBytes);
+
+/**
+ * The compact JWS of the payload. ML-DSA is signed by the platform's own `sign`, which Node calls
+ * stable; `jose` goes through Web Crypto, whose ML-DSA it does not.
+ */
+async function compactJws(payload: Uint8Array, typ: string, { alg, kid, key }: RingKey) {
+	const header = { alg, typ, kid };
+	if (!key.asymmetricKeyType?.startsWith("ml-dsa-")) {
+		return new CompactSign(payload).setProtectedHeader(header).sign(key);
+	}
+	const parts = [encoder.encode(JSON.stringify(header)), payload];
+	const signed = parts.map((part) => Buffer.from(part).toString("base64url")).join(".");
+	const signature = await signedByPlatform(null, Buffer.from(signed), key);
+	return `${signed}.${signature.toString("base64url")}`;
 }
 
 /** The payload the key's signature holds for. HS256's secret is no public key, so it is verified here. */
@@ -70,9 +89,7 @@ function ringSigner(ring: Ring, now: () => number, log: Log): RingSigner {
 				log.error("keys.null_claims", { claims: nulls.join(" ") });
 				throw new TypeError(`keys: claims are null: ${nulls.join(" ")}`);
 			}
-			return new CompactSign(encoder.encode(JSON.stringify(claims)))
-				.setProtectedHeader({ alg: ring.signing.alg, typ, kid: ring.signing.kid })
-				.sign(ring.signing.key);
+			return compactJws(encoder.encode(JSON.stringify(claims)), typ, ring.signing);
 		},
 		verify: async (token, typ): Promise<VerifyResult> => {
 			const header = isCanonicalJws(token) ? headerOf(token) : undefined;

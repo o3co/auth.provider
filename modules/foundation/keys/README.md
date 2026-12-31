@@ -21,7 +21,8 @@
 ## Invariants
 - Key material has no default; a missing or unreadable key, or one not of its `alg`'s kind, refuses boot.
 - A signing `private-key` not written as PEM is refused by the section, before it is read; the fragment's `REPLACE-` placeholder, written as PEM, is refused when read, as no key, the refusal naming it.
-- EdDSA takes Ed25519, ES256 takes P-256, RS256 takes RSA of 2048 bits or more; an HMAC secret is 32 bytes or more.
+- EdDSA takes Ed25519, ES256 takes P-256, ES384 takes P-384, RS256 takes RSA of 2048 bits or more, and ML-DSA-44, -65 and -87 (RFC 9964) each take their own set; an HMAC secret is 32 bytes or more.
+- A `signing` key of EdDSA or ES256, curves being withdrawn from signing, warns `keys.signing_algorithm_deprecated` at every start, with the algorithm's name alone; a `next` or `previous` key does not.
 - A previous or next key is the provider's own: a private PEM is taken too, and only its public half is used. The next key is published and verifies, but never signs, so verifiers hold it before it signs.
 - A `kid` is 1–128 of letters, digits and `. _ ~ -`, unique in the ring.
 - A token not in its one form (`public-keys`' `isCanonicalJws`) is `malformed`; any other is verified by the key its `kid` names, after its `typ`, and refused once that key's `expires-at` is reached.

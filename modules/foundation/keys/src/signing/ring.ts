@@ -20,14 +20,27 @@ export interface Ring {
 /** RS256's least modulus, in bits (RFC 7518 §3.3). */
 const rsaModulusFloor = 2048;
 
+const onCurve = (namedCurve: string) => (key: KeyObject) =>
+	key.asymmetricKeyType === "ec" && key.asymmetricKeyDetails?.namedCurve === namedCurve;
+const ofType = (type: string) => (key: KeyObject) => key.asymmetricKeyType === type;
+
 const keyTypes: Readonly<Record<AsymmetricAlg, (key: KeyObject) => boolean>> = {
-	EdDSA: (key) => key.asymmetricKeyType === "ed25519",
-	ES256: (key) =>
-		key.asymmetricKeyType === "ec" && key.asymmetricKeyDetails?.namedCurve === "prime256v1",
+	EdDSA: ofType("ed25519"),
+	ES256: onCurve("prime256v1"),
+	ES384: onCurve("secp384r1"),
 	RS256: (key) =>
 		key.asymmetricKeyType === "rsa" &&
 		(key.asymmetricKeyDetails?.modulusLength ?? 0) >= rsaModulusFloor,
+	"ML-DSA-44": ofType("ml-dsa-44"),
+	"ML-DSA-65": ofType("ml-dsa-65"),
+	"ML-DSA-87": ofType("ml-dsa-87"),
 };
+
+/**
+ * Whether signing under it is deprecated: elliptic curves under 384 bits, which NIST has no new
+ * signature made with after 2027.
+ */
+export const deprecatedForSigning = (alg: string) => alg === "EdDSA" || alg === "ES256";
 
 /** True once the key's expiry has passed; reads the clock only for keys that expire. */
 export function expired(key: RingKey, now: () => number): boolean {
