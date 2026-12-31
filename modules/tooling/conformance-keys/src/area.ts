@@ -20,6 +20,17 @@ export interface PreviousKeyScene {
 export interface KeysPart {
 	readonly signing?: SigningScene;
 	readonly previous?: readonly PreviousKeyScene[];
+	/** Key rings beside the one `signing` makes, by name; for scenes the legacy build is not asked. */
+	readonly rings?: Readonly<
+		Record<string, { readonly alg: string; readonly kid: string; readonly privatePem: string }>
+	>;
+	/** What access tokens are signed with, and what else is taken; for scenes the legacy build is not asked. */
+	readonly accessTokens?: {
+		readonly alg: string;
+		readonly alsoAccepted?: readonly { readonly alg: string; readonly expiresAt: string }[];
+	};
+	/** The algorithms a client's ID tokens may be signed with; for scenes the legacy build is not asked. */
+	readonly idTokenAlgorithms?: readonly string[];
 	/** A setting the key section does not know, where a scene is about refusing one. */
 	readonly unknownSetting?: boolean;
 }

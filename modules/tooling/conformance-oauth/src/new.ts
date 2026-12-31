@@ -78,6 +78,7 @@ function clientsSection(part: OauthPart): Record<string, unknown> {
 							},
 						}
 					: {}),
+				...(c.idTokenAlg ? { oidc: { "id-token-alg": c.idTokenAlg } } : {}),
 				...(c.logout ? { "rp-logout": logoutSection(c.logout) } : {}),
 			},
 		})),
