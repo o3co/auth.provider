@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { isUnavailable } from "@mod/kernel";
-import type { Credential } from "@mod/webauthn";
+import { type Credential, challengeOf } from "@mod/webauthn";
 import {
 	type CreationOptions,
 	testCeremonies as ceremoniesFor,
@@ -61,12 +61,15 @@ it("asks the same of everyone, and asserts the passkey's subject with when it wa
 	const { passkeys, answer, records, credential } = await kept();
 	const { options } = await passkeys.challenge(app);
 	expect(options).toMatchObject({ allowCredentials: [], rpId: "rp.example" });
-	expect(await passkeys.assert(await answer(), app)).toEqual({
+	const response = await answer();
+	expect(await passkeys.assert(response, app)).toEqual({
 		kind: "asserted",
 		subject: "sam",
 		challengedAt: 1_000,
 		userVerified: true,
 		backupEligible: false,
+		challenge: challengeOf(response),
+		credentialId: credential.id,
 	});
 	expect((await records.passkey(credential.id))?.credential.signCount).toBe(1);
 });
@@ -91,6 +94,19 @@ it("refuses a challenge past its end on kernel's clock, whatever the store's clo
 	expect(await passkeys.assert(response, app)).toMatchObject({
 		kind: "refused",
 		reason: "challenge",
+	});
+});
+
+it("answers the credential it verified, though its caller changes the response meanwhile", async () => {
+	const { passkeys, answer, stores, credential } = await kept();
+	const response = await answer();
+	stores.raceCredentials((record) => {
+		response.id = "changed";
+		return record;
+	});
+	expect(await passkeys.assert(response, app)).toMatchObject({
+		kind: "asserted",
+		credentialId: credential.id,
 	});
 });
 

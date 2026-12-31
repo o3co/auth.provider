@@ -2,7 +2,8 @@ import { createHash } from "node:crypto";
 import { Unavailable } from "@mod/kernel";
 import { type Credential, credentialLimits, isCanonical } from "@mod/webauthn";
 import { z } from "zod";
-import type { RegisteredPasskey } from "../contract.ts";
+import type { RegisteredPasskey, Registrar } from "../contract.ts";
+import { sameRegistrar } from "../named.ts";
 import type { PasskeyStore, StoredPasskey } from "../store.ts";
 
 export const { handleBytes, idBytes } = credentialLimits;
@@ -19,6 +20,8 @@ export interface Holder {
 export interface Passkey {
 	readonly subject: string;
 	readonly credential: Omit<Credential, "userHandle">;
+	/** Through whom it was registered; none where through none. */
+	readonly registrar?: Registrar;
 }
 
 const hashOf = (value: string) => createHash("sha256").update(value).digest("base64url");
@@ -44,6 +47,7 @@ const passkeyShape = z.object({
 	transports: z.array(z.string()).optional(),
 	nickname: z.string().optional(),
 	at: z.number().optional(),
+	registrar: z.object({ by: z.string(), id: z.string() }).optional(),
 });
 /**
  * A passkey written and not yet admitted: no read takes it as one. Its version is not the live
@@ -85,9 +89,10 @@ export function keptOf(record: StoredPasskey) {
 function passkeyOf(id: string, record: StoredPasskey): Passkey | undefined {
 	const kept = keptOf(record);
 	if (kept.kind !== "passkey") return undefined;
-	const { subject, transports, publicKey, signCount, backupEligible, backedUp } = kept;
+	const { subject, transports, publicKey, signCount, backupEligible, backedUp, registrar } = kept;
 	return {
 		subject,
+		...(registrar ? { registrar } : {}),
 		credential: {
 			id,
 			publicKey,
@@ -151,8 +156,8 @@ export function recordsOver(store: PasskeyStore) {
 			return changed && pendingOf(changed.before, written) ? "activated" : "taken";
 		},
 		/**
-		 * Moves the count on from the one judged, of the passkey judged: its subject and key. Another
-		 * change first, or the id taken over by another registration meanwhile, is a lost race.
+		 * Moves the count on from the one judged, of the passkey judged: its subject, key and
+		 * registrar. Another count, or a record not of that passkey any more, is a lost race.
 		 */
 		count: async (judged: Passkey, next: Credential): Promise<"counted" | "raced"> => {
 			const { id } = judged.credential;
@@ -161,6 +166,7 @@ export function recordsOver(store: PasskeyStore) {
 				const now = record && passkeyOf(id, record);
 				return (
 					now?.subject === judged.subject &&
+					sameRegistrar(now.registrar, judged.registrar) &&
 					now.credential.publicKey === judged.credential.publicKey &&
 					now.credential.signCount === judged.credential.signCount
 				);

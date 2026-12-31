@@ -1,7 +1,8 @@
 import { type Ceremonies, type Credential, challengeOf, type Verification } from "@mod/webauthn";
 import type { KeptChallenges } from "../challenges/challenges.ts";
-import type { RegistrationRefusal, Registrations } from "../contract.ts";
+import type { Registrar, RegistrationRefusal, Registrations } from "../contract.ts";
 import type { Asked } from "../holders/holders.ts";
+import { registrarOf, sameRegistrar } from "../named.ts";
 import type { Emptied, KeptPasskeys } from "../records.ts";
 
 export interface RegistrationParts {
@@ -50,6 +51,7 @@ export function registrationsOver(p: RegistrationParts): Registrations {
 		nickname: string | undefined,
 		challengedAt: number,
 		admitted: (challengedAt: number) => Promise<boolean>,
+		registrar: Registrar | undefined,
 	) => {
 		if (!(await admitted(challengedAt))) return refused("revoked");
 		// Made before the write, so a write sent again writes the same token, and an end can name it.
@@ -61,7 +63,7 @@ export function registrationsOver(p: RegistrationParts): Registrations {
 		};
 		// A write whose answer is lost may have landed: ended, as no ask after it can run.
 		const wrote = await p.records
-			.joined(subject, credential, p.max, nickname, written)
+			.joined(subject, credential, p.max, nickname, written, registrar)
 			.catch(async (error) => {
 				await end().catch(() => undefined);
 				throw error;
@@ -79,21 +81,29 @@ export function registrationsOver(p: RegistrationParts): Registrations {
 		return { kind: "registered" as const, credential, challengedAt };
 	};
 	return {
-		creation: async (subject) => {
+		creation: async (subject, given) => {
+			const registrar = registrarOf(given);
 			const handle = await p.records.handleFor(subject, p.freshHandle());
 			const held = (await p.records.holder(subject))?.credentials ?? [];
 			const made = p.ceremonies.creation({ handle, name: subject }, held, p.verification);
-			await p.challenges.open(made.challenge, { kind: "registration", subject });
+			await p.challenges.open(made.challenge, {
+				kind: "registration",
+				subject,
+				...(registrar ? { registrar } : {}),
+			});
 			return { options: made.options };
 		},
-		register: async (subject, response, nickname, admitted = async () => true) => {
+		register: async (subject, response, nickname, admitted = async () => true, given) => {
+			const registrar = registrarOf(given);
 			const challenge = challengeOf(response);
 			if (challenge === undefined) return refused("unreadable");
 			const opened = await p.challenges.take(challenge, "registration");
 			const holder = await p.records.holder(subject);
-			if (opened?.kind !== "registration" || opened.subject !== subject || !holder) {
-				return refused("no-challenge");
-			}
+			const mine =
+				opened?.kind === "registration" &&
+				opened.subject === subject &&
+				sameRegistrar(opened.registrar, registrar);
+			if (!mine || !holder) return refused("no-challenge");
 			const attested = await p.ceremonies.attest(
 				response,
 				challenge,
@@ -102,7 +112,7 @@ export function registrationsOver(p: RegistrationParts): Registrations {
 			);
 			if (attested.kind === "refused") return attested;
 			const { credential } = attested;
-			return joined(subject, credential, nickname, opened.at, admitted);
+			return joined(subject, credential, nickname, opened.at, admitted, registrar);
 		},
 		listed: (subject) => p.records.listed(subject),
 		renamed: (subject, id, nickname) => p.records.renamed(subject, id, nickname),

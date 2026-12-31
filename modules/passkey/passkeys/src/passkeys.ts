@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { type Ceremonies, challengeOf, type Verification } from "@mod/webauthn";
 import type { KeptChallenges } from "./challenges/challenges.ts";
 import type { Passkeys, Requester } from "./contract.ts";
+import { partOf } from "./named.ts";
 import type { KeptPasskeys } from "./records.ts";
 
 export interface PasskeyParts {
@@ -13,21 +14,15 @@ export interface PasskeyParts {
 
 type Refusal = Extract<Awaited<ReturnType<Passkeys["assert"]>>, { kind: "refused" }>["reason"];
 const refused = (reason: Refusal) => ({ kind: "refused" as const, reason });
-/** A requester's part that is no non-empty string is its caller's mistake, thrown before the store is read. */
-const partOf = (requester: Requester, part: "by" | "id") => {
-	const value = (requester as Partial<Record<"by" | "id", unknown>> | null)?.[part];
-	if (typeof value !== "string" || value === "") {
-		throw new TypeError(`a passkey requester's ${part} must be a non-empty string`);
-	}
-	return value;
-};
 /**
  * Who asked, as the challenge keeps it: `by` in clear, and the id's digest, which keeps the record one
  * size whatever the id. The two are kept and compared apart, never joined into one string.
  */
 const askerOf = (requester: Requester) => ({
-	by: partOf(requester, "by"),
-	requester: createHash("sha256").update(partOf(requester, "id")).digest("base64url"),
+	by: partOf("requester", requester, "by"),
+	requester: createHash("sha256")
+		.update(partOf("requester", requester, "id"))
+		.digest("base64url"),
 });
 
 /** Assertions by the passkeys webauthn keeps, each found by the credential it names. */
@@ -72,6 +67,9 @@ export function passkeysOver(p: PasskeyParts): Passkeys {
 				challengedAt: opened.at,
 				userVerified: asserted.userVerified,
 				backupEligible: credential.backupEligible,
+				challenge,
+				credentialId: credential.id,
+				...(found.registrar ? { registrar: found.registrar } : {}),
 			};
 		},
 	};

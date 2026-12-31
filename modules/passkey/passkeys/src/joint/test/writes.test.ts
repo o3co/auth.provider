@@ -104,3 +104,11 @@ it("never strips a record another subject holds, though the call names its id", 
 	expect(await records.removed("sam", id)).toEqual({ removed: false, empty: true });
 	expect((await records.passkey(id))?.subject).toBe("kim");
 });
+
+it("keeps a credential's own fields alone, whatever else the object given carries", async () => {
+	const { records, credentialFor } = await kept();
+	const id = fresh();
+	const given = { ...(await credentialFor("sam", id)), registrar: { by: "x", id: "y" } };
+	expect(await records.register("sam", given, 10)).toBe("registered");
+	expect(await records.passkey(id)).not.toHaveProperty("registrar");
+});
