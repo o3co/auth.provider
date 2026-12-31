@@ -77,7 +77,6 @@ Each workspace package, by the directory under `modules` it lies in, with its ki
   - `takes` (`src/takes`): the preflight of what modules take, before any factory runs.
 - `@mod/keys` (foundation, `modules/foundation/keys`): Reads the provider's signing key ring at boot, signs and verifies with it, and publishes its public key set (JWKS).
   - `jwks` (`src/jwks`): the public key set (JWKS) route.
-  - `material` (`src/material`): reading public key material from outside, by one set of rules.
   - `secret` (`src/secret`): settings that hold a secret's bytes.
   - `signing` (`src/signing`): the provider's own key ring, read at boot, signing and verifying with it.
 - `@mod/labels` (foundation, `modules/foundation/labels`): Owns the rule for a name a user gives something that a page shows back as it is, such as a second factor's label or a passkey's nickname.
@@ -100,6 +99,7 @@ Each workspace package, by the directory under `modules` it lies in, with its ki
   - `ways` (`src/transport/ways`): the way a request reaches its destination: directly at an address checked here, through the proxy's tunnel, or, for plain http the caller asks the proxy to carry, in absolute form to the proxy.
   - `secured` (`src/transport/ways/secured`): what a TLS connection waits for between its handshake and its request's first byte.
 - `@mod/outbound-policy` (foundation, `modules/foundation/outbound-policy`): Owns the destination policy: where an outbound request may go, at which addresses, with what credential, and how far it may run, judged from the operator's settings without sending anything.
+- `@mod/public-keys` (foundation, `modules/foundation/public-keys`): Reads public key material from outside (PEM and JWK) by one set of rules, for every module that verifies another party's signature, and tells which algorithm a key may verify under.
 - `@mod/rate-limit` (foundation, `modules/foundation/rate-limit`): Counts uses in windows on `store`, and locks keys out after failures (backoff, a budget in a window, a hard limit, forgetting a quiet run).
   - `drop` (`src/drop`): its eraser, dropping a subject's lockout keys.
   - `lockout` (`src/lockout`): the lockout counter, over the states one store space keeps.
