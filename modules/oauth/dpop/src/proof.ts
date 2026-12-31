@@ -1,8 +1,14 @@
 import { createHash } from "node:crypto";
 import type { HttpRequest } from "@mod/http";
-import { isCanonicalJws, publicMembers, thumbprint } from "@mod/public-keys";
+import {
+	isCanonicalJws,
+	publicJwk,
+	publicMembers,
+	thumbprint,
+	verifiedPayload,
+} from "@mod/public-keys";
 import type { BindingRead, Scene } from "@mod/sender-binding";
-import { compactVerify, decodeProtectedHeader, importJWK, type JWK } from "jose";
+import { decodeProtectedHeader } from "jose";
 import { z } from "zod";
 import type { Nonces } from "./nonce.ts";
 
@@ -78,16 +84,6 @@ function protectedHeader(proof: string) {
 	}
 }
 
-/** The verified payload, or undefined if the key does not import or the signature fails. */
-async function verifiedPayload(proof: string, jwk: JWK, alg: string) {
-	try {
-		const key = await importJWK(jwk, alg);
-		return (await compactVerify(proof, key, { algorithms: [alg] })).payload;
-	} catch {
-		return undefined;
-	}
-}
-
 function parsedJson(bytes: Uint8Array): unknown {
 	try {
 		return JSON.parse(new TextDecoder().decode(bytes));
@@ -112,9 +108,10 @@ export async function readProof(
 	if (header.typ !== "dpop+jwt") return refused("typ must be dpop+jwt");
 	if (typeof header.alg !== "string" || !rules.algorithms.includes(header.alg))
 		return refused("alg not allowed");
-	const jwk = publicMembers(header.jwk) as JWK | undefined;
+	const jwk = publicMembers(header.jwk);
 	if (!jwk) return refused("jwk must be a public key");
-	const payload = await verifiedPayload(proof, jwk, header.alg);
+	const key = publicJwk(jwk)?.key;
+	const payload = key && (await verifiedPayload(proof, key, header.alg));
 	if (!payload) return refused("signature does not verify");
 	// JSON.parse never answers undefined, so undefined is a payload that is no JSON.
 	const json = parsedJson(payload);
