@@ -168,6 +168,11 @@ export const coverage: Coverage = {
 				"`discouraged`: the authenticator is not asked to verify its user, so whoever holds it passes",
 		},
 		{
+			key: "device-passkeys.second-factors",
+			weakens:
+				"`none`: nothing tells whether a subject holds a second factor, so in an app that keeps them every subject is taken as holding none; warned at every start",
+		},
+		{
 			key: "device-passkeys.hwk-requires-user-verification",
 			weakens:
 				"`false`: a login says `hwk` though its passkey did not verify the user, so whoever holds the unlocked device passes; warned at every start",
