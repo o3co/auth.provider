@@ -372,6 +372,11 @@ export const coverage: Coverage = {
 				"past the default hour, up to a day: a leaked access token, or one a resource server verifies itself after a revocation, is taken that long",
 		},
 		{
+			key: "tokens.access-token-also-accepted",
+			weakens:
+				"access tokens signed under another algorithm are taken until the time written, so they are as strong as the weakest one named",
+		},
+		{
 			key: "mtls.mode",
 			weakens: "`self-signed`: any certificate that parses binds, with no revocation",
 		},
@@ -466,6 +471,10 @@ export const coverage: Coverage = {
 		},
 	],
 	notLoosening: [
+		{
+			key: "tokens.access-token-alg",
+			why: "naming one narrows the keys that verify an access token to that algorithm's",
+		},
 		{
 			key: "sections.sender-binding.required",
 			why: "`true` binds every token issued to the client; its default takes bearer tokens, the client's choice as the security model leaves it",
