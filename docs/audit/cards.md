@@ -276,6 +276,7 @@ Each workspace package, by the directory under `modules` it lies in, with its ki
 - `@mod/token-exchange` (feature, `modules/oauth/token-exchange`): Contributes the Token Exchange grant (RFC 8693), `urn:ietf:params:oauth:grant-type:token-exchange`.
   - `target` (`src/target`): the scope and the one audience an exchange issues for.
 - `@mod/tokens` (feature, `modules/oauth/tokens`): Owns the access token: its format, issuance, verification and revocation; stamps and checks `issuer`'s URL as `iss`.
+  - `algorithms` (`src/algorithms`): which algorithm signs access tokens, and which are taken, as the section chooses.
   - `fencing` (`src/fencing`): the fence a bundle of credentials passes before any of it is answered.
   - `issuance` (`src/issuance`): the judgment `admits` and `issue` share, and the issuing `issue` does over it.
   - `standing` (`src/standing`): a token's standing time, as its claim writes and reads it.
