@@ -147,13 +147,15 @@ Choose what to move to:
 - **`RS256`, or `ES384`**, where your resource servers and relying parties verify nothing newer. Neither withstands a quantum computer; both are deprecated after 2028.
 - **`ML-DSA-65`** (RFC 9964), post-quantum, where they verify it. Its tokens are long: about 5 KB. Check the header limits of every proxy and server they pass first. Prefer `ML-DSA-44` for DPoP proofs, as a proof carries its key too.
 
-Where everyone who verifies your tokens takes the new algorithm at once, [rotate the signing key](#rotating-the-signing-key) and you are done. Otherwise move access tokens and ID tokens each on their own, with a second key ring. Do each step on every instance before the next.
+Where everyone who verifies your tokens takes the new algorithm at once, and neither `tokens.access-token-alg` nor `oidc.id-token-algorithms` is written, [rotate the signing key](#rotating-the-signing-key) and you are done. Otherwise move access tokens and ID tokens each on their own, with a second key ring. Do each step on every instance before the next.
+
+First finish any rotation under way, so that `keys.next` and `keys.previous` hold no key of a third algorithm: once the settings below name two algorithms, access tokens and `id_token_hint`s under any other are refused.
 
 **Access tokens:**
 
-1. Add the ring as `keys.rings.<name>`, with its `alg` and a `signing` key. Nothing signs with it yet. Wait `keys.jwks-cache`, so that every verifier holds its key.
-2. Write `tokens.access-token-alg` as the algorithm in use now, and the new one in `tokens.access-token-also-accepted`, with an `expires-at` after the move. From here a `keys.previous` key of any third algorithm no longer verifies access tokens, so do this once none is needed.
-3. Swap the two: the new algorithm in `access-token-alg`, the old one in `access-token-also-accepted` until one access token lifetime after the last instance restarted.
+1. Add the ring as `keys.rings.<name>`, with its `alg` and a `signing` key. Nothing signs with it yet. Wait at least `keys.jwks-cache` after the last instance restarted, and make sure a verifier that keeps the key set longer has read it again.
+2. Write `tokens.access-token-alg` as the algorithm in use now, and the new one in `tokens.access-token-also-accepted`, with an `expires-at` well after the next step ends on every instance.
+3. Swap the two: the new algorithm in `access-token-alg`, the old one in `access-token-also-accepted`, with an `expires-at` later than the last instance's restart plus the longest an access token lives: `tokens.access-token-lifetime`, or `token-exchange.max-lifetime` where that is longer.
 4. Once that time has passed, remove the old entry. Until each entry's time, every start warns `tokens.access_token_also_accepted`.
 
 **ID tokens:**
@@ -161,9 +163,14 @@ Where everyone who verifies your tokens takes the new algorithm at once, [rotate
 1. With the ring in place and its key in every verifier's cache, write `oidc.id-token-algorithms` with both algorithms. `oidc.id-token-alg` stays. The metadata now lists both.
 2. Move each client by its `id-token-alg`, or have the relying party name the new one in `id_token_signed_response_alg` of its metadata document. Its logout tokens follow.
 3. Then set `oidc.id-token-alg` to the new algorithm, for clients that name none.
-4. Take the old algorithm out of the list once `rp-logout.hint-max-age` (a day by default) has passed since its last ID token: a hint under it is refused from then on.
+4. Take the old algorithm out of the list once `rp-logout.hint-max-age` (a day by default) has passed since its last ID token. A hint under it is refused from then on, at the authorization endpoint too, which otherwise takes one of any age.
 
-**In the end**, move the new key from its ring to `keys.signing` in one change, as no two rings may sign with one algorithm, and the old key to `keys.previous` until its last token ends: the provider signs its own logout confirmations with the default ring. While instances differ during that exchange, a confirmation begun on one may be refused on another; it lives `rp-logout.confirm-within`, five minutes by default. Remove a ring together with every setting that names its algorithm: boot is refused on one no key has.
+**In the end**, once `oidc.id-token-algorithms` no longer names the old algorithm and nothing is signed with it but logout's own requests and confirmations, make the new key the default ring's. In one change:
+
+- Move the new key from its ring to `keys.signing` and remove the ring, as no two rings may sign with one algorithm. The settings that name the new algorithm stay: `keys.signing` now signs with it.
+- Move the old key to `keys.previous`, with an `expires-at` later than its last token's end, and at least `rp-logout.confirm-within` (five minutes by default) after the last instance restarted. An entry of `access-token-also-accepted` that names it goes no later than the key does: boot is refused on an algorithm no key has.
+
+While instances differ during that change, one not yet restarted refuses a logout request or confirmation signed by one that is: the user may be asked again, or not be sent back to the relying party. Make the change at a quiet hour.
 
 ## Rotating the sealing key
 
