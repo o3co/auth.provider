@@ -42,9 +42,15 @@ export default defineModule(
 			const readBinding = bindingReader(kinds, issuerUrl, c.section.dispatch);
 			const tokenTypeOf = (member: string) =>
 				kinds.find((kind) => kind.member === member)?.tokenType;
+			const ofKeys = new Set(kinds.filter((kind) => kind.provesKey).map((kind) => kind.member));
 			return {
 				bindingOf: async (request, scene) => outcomeOf(await readBinding(request, scene)),
 				tokenTypeOf,
+				provesKey: (binding, thumbprint) =>
+					binding !== undefined &&
+					ofKeys.has(binding.member) &&
+					binding.confirmation === thumbprint,
+				provesKeys: () => ofKeys.size > 0,
 				admitted: (request, tokens) =>
 					admit(request, tokens, { readBinding, tokenTypeOf }, schemes),
 			};
