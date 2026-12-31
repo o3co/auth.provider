@@ -34,6 +34,13 @@ Every event carries its kind and the time `kernel`'s clock gives it, and a subje
 | `device.denied` | `client`, `scope`, `source` | a code is denied |
 | `device.rate_limited` | `action`, `source` | the subject is over its attempt limit |
 
+## @mod/device-passkeys
+
+| Kind | Attributes | Recorded when |
+|---|---|---|
+| `device_passkey.login` | `client`, `entry`, `result` | the device proof beside a passkey login, by the event's subject, holds, before its token is issued: `entry` is the issuer of the device's key; `result` is `bound` where `hwk` is added, or why not: `not_bound` (the passkey was not registered on that device), `not_hardware` or `not_verified` |
+| `device_passkey.login.refused` | `client`, `reason` | the device proof beside a passkey login does not hold, and the login is refused: `reason` is `unbound` (the request proves no key), `malformed`, `untrusted_device`, `another_use` or `another_subject` |
+
 ## @mod/federation
 
 | Kind | Attributes | Recorded when |

@@ -2713,6 +2713,37 @@ importers:
         specifier: 5.0.5
         version: 5.0.5(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(vite@8.3.8(@types/node@26.6.5)(yaml@2.9.1))
 
+  modules/passkey/device-passkeys:
+    dependencies:
+      '@mod/audit':
+        specifier: workspace:*
+        version: link:../../foundation/audit
+      '@mod/jwt-bearer':
+        specifier: workspace:*
+        version: link:../../oauth/jwt-bearer
+      '@mod/kernel':
+        specifier: workspace:*
+        version: link:../../foundation/kernel
+      '@mod/passkeys':
+        specifier: workspace:*
+        version: link:../passkeys
+      '@mod/sender-binding':
+        specifier: workspace:*
+        version: link:../../oauth/sender-binding
+      '@mod/webauthn-login':
+        specifier: workspace:*
+        version: link:../webauthn-login
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@mod/clients':
+        specifier: workspace:*
+        version: link:../../identity/clients
+      vitest:
+        specifier: 5.0.5
+        version: 5.0.5(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(vite@8.3.8(@types/node@26.6.5)(yaml@2.9.1))
+
   modules/passkey/login-passkey:
     dependencies:
       '@mod/audit':
