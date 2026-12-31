@@ -10,6 +10,7 @@ import { listening } from "@mod/http";
 import http from "@mod/http/module";
 import { httpConfig } from "@mod/http/testing";
 import httpServer from "@mod/http-server/module";
+import { metadata } from "@mod/issuer";
 import issuerModule from "@mod/issuer/module";
 import { issuerConfig } from "@mod/issuer/testing";
 import {
@@ -17,10 +18,11 @@ import {
 	defineModule,
 	isUnavailable,
 	kernelConfig,
+	type Log,
 	type Module,
 	Unavailable,
 } from "@mod/kernel";
-import { quietRuntime, takesUnused } from "@mod/kernel/testing";
+import { quietRuntime, recordingLog, takesUnused } from "@mod/kernel/testing";
 import { amrSources } from "@mod/login-gates";
 import loginGatesModule from "@mod/login-gates/module";
 import { type Passkeys, passkeys } from "@mod/passkeys";
@@ -92,6 +94,7 @@ async function serve(
 	extra: Module[] = [],
 	revocation: Module = subjectRevocationStandIn,
 	config: Record<string, unknown> = {},
+	log: Log = runtime.log,
 ) {
 	const seen: unknown[] = [];
 	const requesters: { asked: unknown[]; redeemed: unknown[] } = {
@@ -185,7 +188,7 @@ async function serve(
 			"webauthn-login": section,
 			...config,
 		},
-		runtime,
+		runtime: { ...runtime, log },
 	};
 	const app = await assemble(input);
 	await app.start();
@@ -765,6 +768,37 @@ describe("the acr of a login", () => {
 		const s = await composed({ phr: [["pop"]] }, false);
 		for (const sent of ["phr", 7]) expect(await acrOf(s, { acr_values: sent })).toBeUndefined();
 		expect(s.begun.some((begun) => "acr" in begun)).toBe(false);
+	});
+
+	it("changes nothing of an app that leaves it off by having acr and login-gates composed: no answer, no log line, no metadata", async () => {
+		const told = async (modules: Module[], config = {}) => {
+			const items: string[] = [];
+			const reader = defineModule(
+				{ name: "reader", replicaSafe: false, takes: [metadata] },
+				(m) => [
+					m.contribute(issuancePolicies).by(async (c) => {
+						const published = await c.collect(metadata);
+						items.push(...published.filter((i) => i.value !== undefined).map((i) => i.name));
+						return { name: "reader", judge: async () => ({ kind: "allowed" }) };
+					}),
+				],
+			);
+			const { log, lines } = recordingLog();
+			const s = await serve({}, [...modules, reader], subjectRevocationStandIn, config, log);
+			const outcome = await s.call({ assertion, acr_values: "phr" });
+			if (outcome.kind !== "issued") expect.unreachable("the passkey is asserted");
+			const check = await s.app.get(tokens).verifyAccess(String(outcome.body.access_token));
+			const grant = check.kind === "valid" ? check.grant : check;
+			await stop();
+			const said = lines().map(({ level, event }) => `${level} ${event}`);
+			return { members: Object.keys(outcome.body), grant, said, items };
+		};
+		const without = await told([]);
+		const levels = [acrModule, loginGatesModule, sessionStandIn];
+		expect(await told(levels)).toEqual(without);
+		// The operator's own table is what adds to the metadata, as it does without this grant.
+		const tabled = await told([...levels, others], acrConfig({ phr: [["pop"]] }));
+		expect([without.items, tabled.items]).toEqual([[], ["acr_values_supported"]]);
 	});
 
 	it("lets the table name an acr only this grant can meet, where it answers one and evidence adds the amr", async () => {
