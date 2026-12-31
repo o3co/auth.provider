@@ -1,5 +1,5 @@
 import type { Log } from "@mod/kernel";
-import { isCanonicalJws } from "@mod/public-keys";
+import { isCanonicalJws, verifiedPayload } from "@mod/public-keys";
 import {
 	CompactSign,
 	compactVerify,
@@ -20,9 +20,11 @@ function headerOf(token: string): ProtectedHeaderParameters | undefined {
 	}
 }
 
-async function verifiedPayload(token: string, key: RingKey): Promise<Uint8Array | undefined> {
+/** The payload the key's signature holds for. HS256's secret is no public key, so it is verified here. */
+async function signedPayload(token: string, key: RingKey): Promise<Uint8Array | undefined> {
+	if (key.alg !== "HS256") return verifiedPayload(token, key.key, key.alg);
 	try {
-		return (await compactVerify(token, key.key, { algorithms: [key.alg] })).payload;
+		return (await compactVerify(token, key.key, { algorithms: ["HS256"] })).payload;
 	} catch {
 		return undefined;
 	}
@@ -79,7 +81,7 @@ function ringSigner(ring: Ring, now: () => number, log: Log): RingSigner {
 			const key = typeof header.kid === "string" ? byKid.get(header.kid) : undefined;
 			if (!key) return { kind: "invalid", reason: "kid_unknown" };
 			if (expired(key, now)) return { kind: "invalid", reason: "kid_expired" };
-			const payload = await verifiedPayload(token, key);
+			const payload = await signedPayload(token, key);
 			if (!payload) return { kind: "invalid", reason: "signature" };
 			const claims = claimsOf(payload);
 			// Only a key holder can sign a payload that is not JSON; it is answered as a bad signature.
