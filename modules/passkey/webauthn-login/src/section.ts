@@ -22,7 +22,7 @@ export const section = z.strictObject({
 		.boolean()
 		.prefault(false)
 		.describe(
-			"Whether the passkey grant reads `acr_values` and answers an acr: the first asked that the token's amr meet, else the first of `acr`'s table they meet. False leaves the member unread.",
+			"Whether the passkey grant reads `acr_values` and answers an acr: where one is asked, the first asked that the token's amr meet, else the first of `acr`'s table that a browser's login can meet too and they meet. False leaves the member unread.",
 		),
 });
 

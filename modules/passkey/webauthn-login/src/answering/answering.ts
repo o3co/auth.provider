@@ -1,4 +1,4 @@
-import { acr, type GrantAmr } from "@mod/acr";
+import { type Acr, acr, type GrantAmr } from "@mod/acr";
 import type { GrantInput } from "@mod/grants";
 import type { BuildContext } from "@mod/kernel";
 import { passkeyAmr, passkeyEvidence, webauthnGrantType } from "../contract.ts";
@@ -13,10 +13,9 @@ export type Asking = (value: GrantInput["value"]) => AcrOf | "mistyped";
 /** What this module takes with `acr-values` on, and with it off. */
 export const answeringTakes = (s: Settings) => (s["acr-values"] ? [acr] : []);
 
-/** The asking the package's `acr-values` sets: over `acr`'s table, or one that reads nothing. */
-export const askingIn = async (c: BuildContext<Settings>): Promise<Asking> => {
-	if (!c.section["acr-values"]) return () => () => undefined;
-	const table = await c.get(acr);
+/** The asking over `acr`'s table; with none, one that reads nothing. */
+export const askingWith = (table: Acr | undefined): Asking => {
+	if (table === undefined) return () => () => undefined;
 	return (value) => {
 		const asked = value("acr_values") ?? undefined;
 		if (asked === undefined) return () => undefined;
@@ -26,9 +25,15 @@ export const askingIn = async (c: BuildContext<Settings>): Promise<Asking> => {
 	};
 };
 
-/** The amr the grant's tokens can carry, for `acr`: no set where it answers none. */
+/** The asking the package's `acr-values` sets. */
+export const askingIn = async (c: BuildContext<Settings>): Promise<Asking> =>
+	askingWith(c.section["acr-values"] ? await c.get(acr) : undefined);
+
+/** The amr the grant's tokens can carry, for `acr`: no set, and no evidence asked for, where it answers none. */
 export const grantAmrIn = async (c: BuildContext<Settings>): Promise<GrantAmr> => {
+	const grant = webauthnGrantType;
+	if (!c.section["acr-values"]) return { grant, sets: [] };
 	const added = (await c.collect(passkeyEvidence)).flatMap((evidence) => evidence.adds);
-	const sets = [passkeyAmr, ...(added.length > 0 ? [[...passkeyAmr, ...added]] : [])];
-	return { grant: webauthnGrantType, sets: c.section["acr-values"] ? sets : [] };
+	const proved = added.length > 0 ? [[...passkeyAmr, ...added]] : [];
+	return { grant, sets: [passkeyAmr, ...proved] };
 };

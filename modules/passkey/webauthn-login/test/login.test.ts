@@ -703,7 +703,7 @@ describe("evidence beside the assertion", () => {
 });
 
 describe("the acr of a login", () => {
-	/** Every login a browser makes proves `pwd` alone; the evidence beside an assertion adds `hwk`. */
+	/** The logins a browser makes prove `pwd` and `pop`; the evidence beside an assertion adds `hwk`. */
 	const others = defineModule({ name: "others", replicaSafe: false, takes: [] }, (m) => [
 		m.contribute(amrSources).by(() => ({ name: "others", amr: ["pwd", "pop"] })),
 		m.contribute(passkeyEvidence).by(() => ({
@@ -720,33 +720,42 @@ describe("the acr of a login", () => {
 			subjectRevocationStandIn,
 			acrConfig(values),
 		);
-	const acrOf = async (
-		s: Awaited<ReturnType<typeof serve>>,
-		params: Record<string, unknown>,
-	): Promise<string | undefined> => {
+	const grantOf = async (s: Awaited<ReturnType<typeof serve>>, params: Record<string, unknown>) => {
 		const outcome = await s.call({ assertion, ...params });
 		if (outcome.kind !== "issued") expect.unreachable("the passkey is asserted");
 		const check = await s.app.get(tokens).verifyAccess(String(outcome.body.access_token));
 		if (check.kind !== "valid") expect.unreachable("the access token verifies");
-		return check.grant.acr;
+		return check.grant;
 	};
+	const acrOf = async (...given: Parameters<typeof grantOf>) => (await grantOf(...given)).acr;
+	const [pop, hwk] = [["pop"], ["pop", "hwk"]];
 
 	it("is the first asked that the token's amr meet, one only this grant can meet too", async () => {
 		const s = await composed();
-		expect(await acrOf(s, { acr_values: "phrh phr", proof: "p" })).toBe("phrh");
-		expect(await acrOf(s, { acr_values: "phrh held phr" })).toBe("held");
-		expect(await acrOf(s, { acr_values: "phr phrh", proof: "p" })).toBe("phr");
+		const asked = async (acr_values: string, more = {}) => {
+			const { acr, amr } = await grantOf(s, { acr_values, ...more });
+			return { acr, amr };
+		};
+		const proof = { proof: "p" };
+		expect(await asked("phrh phr", proof)).toEqual({ acr: "phrh", amr: hwk });
+		expect(await asked("phrh held phr")).toEqual({ acr: "held", amr: pop });
+		expect(await asked("phr phrh", proof)).toEqual({ acr: "phr", amr: hwk });
 		// The family says the acr its login met; where evidence added amr there is none.
-		expect(s.begun.map(({ acr }) => acr)).toEqual(["held"]);
+		expect(s.begun.map(({ acr, amr }) => ({ acr, amr }))).toEqual([{ acr: "held", amr: pop }]);
 	});
 
 	it("is the current one where none asked is met, and none where none was asked", async () => {
 		const s = await composed();
-		expect(await acrOf(s, { acr_values: "pw phrh unknown" })).toBe("phr");
+		for (const acr_values of ["pw phrh unknown", ""]) {
+			expect(await acrOf(s, { acr_values }), acr_values).toBe("phr");
+		}
+		// One only this grant can meet is answered by its name alone.
+		expect(await acrOf(s, { acr_values: "unknown", proof: "p" })).toBe("phr");
 		for (const params of [{}, { acr_values: null }]) {
 			expect(await acrOf(s, params)).toBeUndefined();
 			expect(s.begun.at(-1)).not.toHaveProperty("acr");
 		}
+		await stop();
 		const other = await composed({ pw: [["pwd"]] });
 		expect(await acrOf(other, { acr_values: "pw" })).toBeUndefined();
 	});
@@ -796,6 +805,7 @@ describe("the acr of a login", () => {
 		const without = await told([]);
 		const levels = [acrModule, loginGatesModule, sessionStandIn];
 		expect(await told(levels)).toEqual(without);
+		expect(without.said).toEqual(["info http.listening"]);
 		// The operator's own table is what adds to the metadata, as it does without this grant.
 		const tabled = await told([...levels, others], acrConfig({ phr: [["pop"]] }));
 		expect([without.items, tabled.items]).toEqual([[], ["acr_values_supported"]]);
@@ -805,8 +815,23 @@ describe("the acr of a login", () => {
 		const only = { phrh: [["pop", "hwk"]] };
 		const refusals = [{ where: "acr.values.phrh" }];
 		await composed(only);
+		await stop();
 		await expect(composed(only, false)).rejects.toMatchObject({ refusals });
 		await expect(composed({ phrh: [["pop", "geo"]] })).rejects.toMatchObject({ refusals });
+	});
+
+	it("lets evidence read the metadata where the setting is off, asking for none of it", async () => {
+		const reading = defineModule(
+			{ name: "reading", replicaSafe: false, takes: [metadata] },
+			(m) => [
+				m.contribute(passkeyEvidence).by(async (c) => {
+					await c.collect(metadata);
+					return { member: "proof", adds: ["hwk"], judge: async () => ({ kind: "none" }) };
+				}),
+			],
+		);
+		const s = await serve({}, [acrModule, loginGatesModule, sessionStandIn, reading]);
+		expect((await grantOf(s, { proof: "p" })).amr).toEqual(pop);
 	});
 
 	it("takes all it names with the setting on", async () => {

@@ -9,7 +9,7 @@ Internal module of `webauthn-login`: the acr its tokens carry.
 - The table, and which acr an amr meets: `acr`. The amr of a login: `grant` and `evidence`.
 
 ## Offers
-- `askingIn` (the build context) → the asking: from a request's members, a function from the token's amr to its acr, or `mistyped`.
+- `askingIn` (the build context), and `askingWith` (`acr`, or none), → the asking: from a request's members, a function from the token's amr to its acr, or `mistyped`.
 - `grantAmrIn` (the build context) → the contribution to `acr`'s `grantAmr`.
 - `answeringTakes` (the section) → what it takes: `acr` where `acr-values` is on.
 

@@ -28,7 +28,7 @@
 - Order: the shapes of the assertion and `acr_values`, then `passkeys` (user handle, the challenge once and its client, signature, count), then the scope, then the subject's revocation boundary, then `users`, then the evidence whose member the request has, then the access token, then the refresh token.
 - Evidence that refuses is never read as absent: it is the same `invalid_grant`, with nothing issued. A request without its member is as if there were none.
 - Evidence adds only amr it declares; another, or an answer of no known kind, throws a TypeError. Boot is refused on evidence of a member this grant reads (`assertion`, `scope`, `acr_values` whatever the setting), and on one that declares no amr or `pop`. A member the token endpoint reads is the contributor's mistake, not caught at boot.
-- With `acr-values` on, the token's acr is the first of `acr_values` its amr meet, one only this grant can meet too, else `acr`'s current one; none met is never a refusal, and none asked is none answered. One neither a string nor null is `invalid_request`.
+- With `acr-values` on, the token's acr is the first of `acr_values` its amr meet, one only this grant can meet too, else `acr`'s current one; none met is never a refusal, and none asked is none answered (an empty one asks). One neither a string nor null is `invalid_request`.
 - A missing assertion is `invalid_request`; one that is not an object is `invalid_grant`.
 - Every refusal of `passkeys`, the revocation boundary and a subject `users` does not know is the same `invalid_grant`, so no answer tells whether a credential is registered.
 - A challenge made for another client is one of those refusals.
