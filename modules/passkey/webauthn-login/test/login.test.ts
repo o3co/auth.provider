@@ -1,3 +1,4 @@
+import { acrEntries } from "@mod/acr";
 import acrModule from "@mod/acr/module";
 import { acrConfig } from "@mod/acr/testing";
 import { auditStandIn } from "@mod/audit/testing";
@@ -779,7 +780,7 @@ describe("the acr of a login", () => {
 		expect(s.begun.some((begun) => "acr" in begun)).toBe(false);
 	});
 
-	it("changes nothing of an app that leaves it off by having acr and login-gates composed: no answer, no log line, no metadata", async () => {
+	it("changes nothing of an app that leaves it off by having acr and login-gates composed: no answer, no log line, no metadata but what others put in the table", async () => {
 		const told = async (modules: Module[], config = {}) => {
 			const items: string[] = [];
 			const reader = defineModule(
@@ -809,6 +810,12 @@ describe("the acr of a login", () => {
 		// The operator's own table is what adds to the metadata, as it does without this grant.
 		const tabled = await told([...levels, others], acrConfig({ phr: [["pop"]] }));
 		expect([without.items, tabled.items]).toEqual([[], ["acr_values_supported"]]);
+		// So does what another module offers the table, as mfa-acr does beside mfa.
+		const offering = defineModule({ name: "offering", replicaSafe: false, takes: [] }, (m) => [
+			m.contribute(acrEntries).by(() => ({ acr: "offered", sets: [["pwd"]] })),
+		]);
+		const offered = await told([...levels, others, offering]);
+		expect(offered).toEqual({ ...without, items: ["acr_values_supported"] });
 	});
 
 	it("lets the table name an acr only this grant can meet, where it answers one and evidence adds the amr", async () => {

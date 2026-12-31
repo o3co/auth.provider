@@ -22,7 +22,8 @@
   - A missing `client_id`, or one that is not one non-empty string, is `400 invalid_request`.
 - Audit event `passkey.login.refused` (declared in `./audit-events`), with `client` and `reason`: a kind from a fixed list, one per refusal of `passkeys`, `authentication_revoked`, `unknown_user` and `evidence_refused`, whose own why is its contributor's to audit.
 - Operator section: `requests` (1–100000, default 60) in `window` (1s–1d in whole seconds, written with its unit, default `1m`), for the options route; `acr-values` (default `false`), whether the grant reads `acr_values` and answers an acr.
-- Contribution to `acr`'s `grantAmr`: `pop`, and `pop` with all that evidence may add; no set with `acr-values` off.
+- Contribution to `acr`'s `grantAmr`: `pop`, and `pop` with all that evidence may add; no set with `acr-values` off. The amr evidence adds are told as one set, so a table's acr may boot whose amr never come together.
+- With this package composed, `acr` is too, and with it what modules offer the table (`mfa-acr`, beside `mfa`): the metadata lists that whatever `acr-values` is.
 
 ## Invariants
 - Order: the shapes of the assertion and `acr_values`, then `passkeys` (user handle, the challenge once and its client, signature, count), then the scope, then the subject's revocation boundary, then `users`, then the evidence whose member the request has, then the access token, then the refresh token.
