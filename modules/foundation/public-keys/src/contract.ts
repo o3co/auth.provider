@@ -11,3 +11,4 @@ export {
 	verifiesUnder,
 	verifyAlgorithms,
 } from "./public.ts";
+export { verifiedPayload } from "./verified-payload.ts";

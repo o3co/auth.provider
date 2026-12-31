@@ -1,6 +1,7 @@
 import { createPrivateKey, createPublicKey, KeyObject, type webcrypto } from "node:crypto";
 import { calculateJwkThumbprint, exportJWK, type JWK } from "jose";
 import { canonical } from "./jws.ts";
+import { mlDsa } from "./ml-dsa.ts";
 
 export type Jwk = Readonly<Record<string, unknown>>;
 
@@ -35,6 +36,7 @@ const membersOf: ReadonlyMap<unknown, readonly string[]> = new Map([
 	["EC", ["kty", "crv", "x", "y"]],
 	["OKP", ["kty", "crv", "x"]],
 	["RSA", ["kty", "n", "e"]],
+	["AKP", ["kty", "alg", "pub"]],
 ]);
 /** Members describing a key that carry no key material. */
 const describing = new Set(["kid", "alg", "use", "key_ops"]);
@@ -42,16 +44,22 @@ const describing = new Set(["kid", "alg", "use", "key_ops"]);
 /** Whether each key member is base64url as its bytes encode, so one key has one JWK. */
 const inOneForm = (jwk: Jwk) =>
 	(membersOf.get(jwk.kty) ?? [])
-		.filter((member) => member !== "kty" && member !== "crv")
+		.filter((member) => member !== "kty" && member !== "crv" && member !== "alg")
 		.every((member) => typeof jwk[member] !== "string" || canonical(jwk[member] as string));
 
-const privateMembers = ["d", "p", "q", "dp", "dq", "qi", "k", "oth"];
+const privateMembers = ["d", "p", "q", "dp", "dq", "qi", "k", "oth", "priv"];
 
-/** A JWK the platform reads as a public key, kept as given; none with a private member, a `kid` that is no string, or a key member not in its one form. */
+/** Whether an AKP key names, as RFC 9964 asks, the ML-DSA set its `pub` is of; any other key does. */
+const namesItsSet = (jwk: Jwk) =>
+	jwk.kty !== "AKP" ||
+	(typeof jwk.pub === "string" &&
+		Buffer.from(jwk.pub, "base64url").length === mlDsa.get(jwk.alg)?.publicBytes);
+
+/** A JWK the platform reads as a public key, kept as given; none with a private member, a `kid` that is no string, a key member not in its one form, or an AKP key not of the `alg` it names. */
 export function publicJwk(jwk: Jwk): { readonly jwk: Jwk; readonly key: KeyObject } | undefined {
 	if (privateMembers.some((member) => Object.hasOwn(jwk, member))) return undefined;
 	if (jwk.kid !== undefined && typeof jwk.kid !== "string") return undefined;
-	if (!inOneForm(jwk)) return undefined;
+	if (!inOneForm(jwk) || !namesItsSet(jwk)) return undefined;
 	try {
 		return { jwk, key: createPublicKey({ key: jwk as webcrypto.JsonWebKey, format: "jwk" }) };
 	} catch {
