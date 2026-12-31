@@ -7,7 +7,7 @@ import { senderBinding } from "@mod/sender-binding";
 import { revocations } from "@mod/subject-revocation";
 import { tokenEndpointLocation } from "@mod/token-endpoint";
 import { z } from "zod";
-import { linkedIssuers, linkedSubjects, spentAssertions } from "./contract.ts";
+import { linkedIssuers, linkedSubjects, signerProofs, spentAssertions } from "./contract.ts";
 import { acceptsUnbound, delegatedClient } from "./delegated/delegated.ts";
 import { grantingWith } from "./granting/granting.ts";
 import { idJagProfile } from "./id-jag/id-jag.ts";
@@ -23,6 +23,7 @@ import {
 	widestSkewSeconds,
 } from "./issuers/issuers.ts";
 import { verifierPolicy } from "./policy/policy.ts";
+import { signerProofsIn } from "./proofs/proofs.ts";
 import { proofTypesIn, proofTypesTakes } from "./proofs/types.ts";
 
 /** The grant type it serves (RFC 7523). */
@@ -76,6 +77,7 @@ export default defineModule(
 			.by((c) =>
 				[...linkedOf(c.section.issuers)].map(([issuer, upstream]) => ({ upstream, issuer })),
 			),
+		m.provide(signerProofs).by(signerProofsIn),
 		m.contribute(metadataSections).by(() => delegatedClient),
 		// The profiles taken, where an entry takes one; never which issuers (draft §9.4).
 		m.contribute(metadata).by((c) => ({

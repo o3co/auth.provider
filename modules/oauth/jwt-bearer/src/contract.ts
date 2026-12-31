@@ -37,6 +37,11 @@ export interface SignerKeys {
 				readonly kind: "keys";
 				readonly keys: readonly SignerKey[];
 				readonly algorithms: readonly SignerAlgorithm[];
+				/**
+				 * Every one of these keys is held in hardware that does not give it out; left out, nothing
+				 * is known of how they are kept. Told by `signerProofs` alone: the grant does not read it.
+				 */
+				readonly hardware?: true;
 		  }
 		| { readonly kind: "none" }
 	>;
@@ -59,6 +64,52 @@ export const signerProofTypes = extensionPoint<SignerProofType>("jwt-bearer.sign
 	multiplicity: "keyed",
 	keyOf: ({ typ }) => typOf({ typ }) ?? "",
 });
+
+export type SignerProof =
+	| {
+			readonly kind: "proved";
+			/** The trusted issuer whose signer it is: its `issuer`. */
+			readonly entry: string;
+			/** The subject the signer's keys were asked by. */
+			readonly signer: string;
+			/** The subject linked to the signer. */
+			readonly subject: string;
+			/** Whether every key of the signer it could verify with is told to be in hardware. */
+			readonly hardware: boolean;
+			readonly claims: Readonly<Record<string, unknown>>;
+	  }
+	| { readonly kind: "invalid"; readonly reason: string };
+
+export interface SignerProofAsk {
+	/** The type it must have, declared at `signerProofTypes`; an undeclared one throws a TypeError. */
+	readonly typ: string;
+	/** The trusted issuers whose signers may prove it. */
+	readonly entries: readonly string[];
+	/** The longest it may live, more than 0; an issuer's own shorter one narrows it. */
+	readonly maxLifetimeMs: number;
+	/**
+	 * Which of the signer's keys may verify it, by JWK thumbprint as `public-keys`' `thumbprint`
+	 * makes it; all where not given. Where none may, it is invalid.
+	 */
+	readonly holds?: (thumbprint: string) => boolean;
+}
+
+/** JWTs the trusted issuers' signers sign for another module than the grant. */
+export interface SignerProofs {
+	/** Whether an issuer's signers can prove, for a caller to refuse boot on one that cannot. */
+	proving(
+		entry: string,
+	): { readonly kind: "proving" } | { readonly kind: "refused"; readonly reason: string };
+	/**
+	 * Checks one as the grant checks an assertion, and that it names this server's issuer alone and
+	 * says when it was made. Uses nothing up: a caller that needs a proof once binds it to something
+	 * taken once, and one that issues for a client binds it to that client itself, as an issuer's
+	 * `client` binds no proof. Throws Unavailable when the keys, the subject or its boundary cannot be told.
+	 */
+	verify(proof: string, ask: SignerProofAsk): Promise<SignerProof>;
+}
+
+export const signerProofs = contract<SignerProofs>("jwt-bearer.signer-proofs");
 
 /** The subject a linked issuer's verified signer stands for, by the IdP name its signers are known by. */
 export interface LinkedSubjects {

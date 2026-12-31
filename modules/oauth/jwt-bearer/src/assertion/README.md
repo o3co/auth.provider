@@ -9,6 +9,7 @@ Internal module of `jwt-bearer`: checking a JWT assertion, all but its single us
 - Which issuers are trusted and their signers (`issuers`, over the package's `signers`). Spending the `jti`, the subject a token is for, and issuing it (the package).
 
 ## Offers
+- `signerOf` (a JWT, what is kept of each trusted issuer, the prefixes) → the signer it names and its header's type, read unverified and the signer's shape checked, or none; `reasonOf`, the grant's words for why a verifier refused one.
 - `check` (assertion, signers by issuer, the prefixes of issuers that take self-issued signers) → valid (the trusted issuer it is read as, the `iss` as sent, the subject it stands for, `jti`, expiry, and when it says it was made) / invalid with the reason the grant answers; a valid one carries its verified header and every claim, frozen.
 
 ## Invariants
