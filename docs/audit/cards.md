@@ -75,10 +75,10 @@ Each workspace package, by the directory under `modules` it lies in, with its ki
   - `runtime` (`src/runtime`): the clock, randomness and log every module is given.
   - `setting` (`src/setting`): Gives sections the schemas for keys of time and size, so no module reads those forms itself.
   - `takes` (`src/takes`): the preflight of what modules take, before any factory runs.
-- `@mod/keys` (foundation, `modules/foundation/keys`): Reads the provider's signing key ring at boot, signs and verifies with it, and publishes its public key set (JWKS).
+- `@mod/keys` (foundation, `modules/foundation/keys`): Reads the provider's signing key rings at boot, signs and verifies with them, and publishes their public key set (JWKS).
   - `jwks` (`src/jwks`): the public key set (JWKS) route.
   - `secret` (`src/secret`): settings that hold a secret's bytes.
-  - `signing` (`src/signing`): the provider's own key ring, read at boot, signing and verifying with it.
+  - `signing` (`src/signing`): the provider's own key rings, read at boot, signing and verifying with them.
 - `@mod/labels` (foundation, `modules/foundation/labels`): Owns the rule for a name a user gives something that a page shows back as it is, such as a second factor's label or a passkey's nickname.
 - `@mod/mail` (foundation, `modules/foundation/mail`): Owns the contract for sending mail: the sending side gives a purpose, one address, values, and optionally a locale and an expiry.
 - `@mod/mail-address` (foundation, `modules/foundation/mail-address`): Owns the rule for an address mail takes, and its one form to compare by.
