@@ -18,7 +18,7 @@ import { keys } from "../src/contract.ts";
 import { jwksResponse } from "../src/jwks/jwks.ts";
 import keysModule from "../src/module.ts";
 import { section } from "../src/section.ts";
-import { type Ring, readRing } from "../src/signing/ring.ts";
+import { type Rings, readRings } from "../src/signing/ring.ts";
 import { accessSigner } from "../src/signing/signer.ts";
 import { keysConfig } from "../src/testing.ts";
 
@@ -45,15 +45,15 @@ const boot = (settings: unknown) =>
 		config: { ...kernelConfig(), ...httpConfig(), keys: settings },
 		runtime,
 	});
-const ringOf = (settings: unknown): Ring => {
-	const ring = readRing(section.parse(settings));
-	if ("unreadable" in ring) throw new Error(ring.unreadable);
-	return ring;
+const ringsOf = (settings: unknown): Rings => {
+	const rings = readRings(section.parse(settings));
+	if ("unreadable" in rings) throw new Error(rings.unreadable);
+	return rings;
 };
 const published = (settings: unknown) =>
 	JSON.parse(
 		String(
-			jwksResponse(ringOf(settings), 0, { headers: new Headers() } as unknown as HttpRequest, 60)
+			jwksResponse(ringsOf(settings), 0, { headers: new Headers() } as unknown as HttpRequest, 60)
 				.body,
 		),
 	) as JSONWebKeySet;
@@ -81,7 +81,7 @@ describe("signing with ES384 and ML-DSA", () => {
 	it("signs access tokens under them too", async () => {
 		for (const alg of algs) {
 			const access = accessSigner(
-				ringOf(signing(alg, pairs[alg].privateKey)),
+				ringsOf(signing(alg, pairs[alg].privateKey)),
 				() => 0,
 				recorded.log,
 			);

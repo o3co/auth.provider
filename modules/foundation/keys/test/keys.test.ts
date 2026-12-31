@@ -343,9 +343,14 @@ describe("keys", () => {
 		expect(keysSection.safeParse(keysConfig().keys).success).toBe(true);
 	});
 
-	it("holds no past keys and no next key, and lets the set be cached five minutes, when the operator writes only the signing key", () => {
+	it("holds no past keys, no next key and no further ring, and lets the set be cached five minutes, when the operator writes only the signing key", () => {
 		const { signing } = keysConfig().keys;
-		expect(keysSection.parse({ signing })).toEqual({ signing, previous: [], "jwks-cache": 300 });
+		expect(keysSection.parse({ signing })).toEqual({
+			signing,
+			previous: [],
+			rings: {},
+			"jwks-cache": 300,
+		});
 	});
 
 	it("signs with Ed25519 as asymmetric, and publishes its key set", async () => {

@@ -327,16 +327,17 @@ From `@mod/keys`.
 | Key | Type | Default | Required | Variable | Example | Description |
 |---|---|---|---|---|---|---|
 | `keys.signing` | object |  |  |  |  | The key the provider signs with now. |
-| `keys.signing.kid` | string |  | yes | `KEYS_SIGNING_KID` | `signing-1` | The key id tokens signed with this key carry, unique in the ring. |
+| `keys.signing.kid` | string |  | yes | `KEYS_SIGNING_KID` | `signing-1` | The key id tokens signed with this key carry, unique in all rings. |
 | `keys.signing.alg` | EdDSA \| ES256 \| ES384 \| RS256 \| ML-DSA-44 \| ML-DSA-65 \| ML-DSA-87 \| HS256 |  | yes | `KEYS_SIGNING_ALG` | `RS256` | The algorithm the provider signs with. EdDSA and ES256 are deprecated for signing, and warned of at every start. |
 | `keys.signing.private-key` | string |  | when `keys.signing.alg` is `EdDSA`, `ES256`, `ES384`, `RS256`, `ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87` | `KEYS_SIGNING_PRIVATE_KEY` | `"-----BEGIN PRIVATE KEY-----\nREPLACE-PKCS8-PEM-PRIVATE-KEY\n-----END PRIVATE KEY-----"` | The signing key, as a PKCS8 PEM. |
 | `keys.signing.secret` | string |  | when `keys.signing.alg` is `HS256` |  |  | The HMAC secret for HS256, its bytes the HMAC key, read as `secret-encoding` names; unset, as hex where the value is whole bytes of hex, else as base64 (64 hex characters are base64 too, so hex is read first). At least 32 bytes, of at least 8 byte values, however read. |
 | `keys.signing.secret-encoding` | hex \| base64 \| utf8 |  |  |  |  | How `secret` is read: `hex`, `base64` (strict) or `utf8`, the text's own bytes, as 0.17 and policy-verifier read it; a value not of the reading named is refused. Unset, hex or else base64. |
 | `keys.next` | object |  |  |  |  | The key that signs next: published and verifying now, never signing, so verifiers know it before it signs. |
-| `keys.next.kid` | string |  | when `keys.next` is set |  |  | The key id of the key that signs next, unique in the ring. |
+| `keys.next.kid` | string |  | when `keys.next` is set |  |  | The key id of the key that signs next, unique in all rings. |
 | `keys.next.alg` | EdDSA \| ES256 \| ES384 \| RS256 \| ML-DSA-44 \| ML-DSA-65 \| ML-DSA-87 |  | when `keys.next` is set |  |  | The algorithm the next key will sign with. |
 | `keys.next.public-key` | string |  | when `keys.next` is set |  |  | The next key's public half, as PEM; a private PEM is taken too. |
 | `keys.previous` | list of map | `[]` |  |  |  | Past signing keys that still verify tokens until each one's `expires-at`. |
+| `keys.rings` | map | `{}` |  |  |  | Further key rings, by a name of your own (a-z, 0-9 and -, at most 32), each of one algorithm, for a module whose setting names that algorithm: `alg`, never HS256, `signing` (`kid`, `private-key`), `next` (`kid`, `public-key`) and `previous` (each `kid`, `public-key`, `expires-at`). The `signing`, `next` and `previous` beside it are the default ring, used wherever none is named. |
 | `keys.jwks-cache` | string | `5m` |  |  |  | How long verifiers may cache the published key set (its `Cache-Control` max-age), from 1m to 1d: publish a `next` key at least this long before it signs. |
 
 ## login-gates

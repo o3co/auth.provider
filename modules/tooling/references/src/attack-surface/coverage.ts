@@ -92,6 +92,7 @@ export const coverage: Coverage = {
 			key: "keys.previous.<i>.public-key",
 			holds: "a previous signing key, which may be given as its private PEM",
 		},
+		{ key: "keys.rings", holds: "the signing keys of the further key rings" },
 		{
 			key: "users.registered.<i>.password-hash",
 			holds: "a registered user's password hash, which a guess can be tried against offline",
