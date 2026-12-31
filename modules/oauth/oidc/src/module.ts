@@ -10,7 +10,7 @@ import { isVerifyAlgorithm } from "@mod/public-keys";
 import { type SubjectAttributes, subjectAttributes } from "@mod/subject-attributes";
 import { userAttribute } from "@mod/users";
 import { z } from "zod";
-import { clientCopyOf, clientSectionOf, requiredAlg } from "./alg.ts";
+import { algsChosen, clientCopyOf, clientSectionOf, type IdTokenAlgs, requiredAlg } from "./alg.ts";
 import { claimsOf, scopeOfClaim, tableClaims, tableScopes } from "./claims/table.ts";
 import { idTokenAlgOf, idTokenHints, type ReleasedClaims, releasedClaims } from "./contract.ts";
 import { hintReaderOf, hintsOver } from "./hints/hints.ts";
@@ -28,10 +28,18 @@ const section = z.strictObject({
 		.describe(
 			"The JWS algorithm ID tokens are signed with, which `keys` must sign with: RS256 unless written. Another warns at each start, as OpenID Connect Discovery 1.0 §3 has RS256 listed.",
 		),
+	"id-token-algorithms": z
+		.array(z.string().refine(isVerifyAlgorithm, "a JWS algorithm"))
+		.optional()
+		.describe(
+			"The JWS algorithms ID tokens may be signed with, `id-token-alg` among them, each one a current key in `keys` signs with: a client's `id-token-alg` may name any of them, and the metadata lists them. An ID token given back as a hint is taken under any of them, so logout is as strong as the weakest. Not written, `id-token-alg` alone, which `keys.signing` must then sign with.",
+		),
 });
 
-/** The algorithm ID tokens are signed with, the operator's, checked against keys once each boot. */
-const idTokenAlg = contract<string>("oidc.id-token-alg");
+/** The algorithms ID tokens are signed with, the operator's, checked against keys once each boot. */
+const idTokenAlgs = contract<IdTokenAlgs>("oidc.id-token-algs");
+/** oidc's own part of a client's record. */
+const clientSection = contract<ReturnType<typeof clientSectionOf>>("oidc.client-section");
 
 const nothing = Object.freeze({});
 
@@ -58,52 +66,46 @@ export default defineModule(
 		takes: [subjectAttributes, keys, issuer, claimsSelections],
 	},
 	(m) => [
-		m.provide(idTokenAlg).by(async (c) => {
+		m.provide(idTokenAlgs).by(async (c) => {
 			const signer = await c.get(keys);
-			// ID tokens are checked by others with the public key; a shared secret could forge them.
-			if (!signer.asymmetric()) {
-				return c.refuse("oidc", "ID tokens need an asymmetric signing key");
+			const chosen = algsChosen(c.section, signer);
+			if ("reason" in chosen) return c.refuse(chosen.where, chosen.reason);
+			const { byDefault, all, listed } = chosen;
+			if (byDefault !== requiredAlg) {
+				c.log.warn("oidc.id_token_alg_not_rs256", { alg: byDefault });
 			}
-			const signed = signer.algorithm();
-			const alg = c.section["id-token-alg"];
-			if (alg !== signed) {
-				// By the settings' paths alone, as a refusal holds no configuration value.
-				return c.refuse(
-					"oidc.id-token-alg",
-					"keys.signing.alg is not oidc.id-token-alg: give keys.signing a key of the algorithm oidc.id-token-alg names, or set oidc.id-token-alg to keys.signing.alg",
-				);
-			}
-			if (alg !== requiredAlg) c.log.warn("oidc.id_token_alg_not_rs256", { alg });
 			// Not refused: a rotation to another algorithm publishes its key as the next one first.
+			const signed = signer.algorithm();
 			const next = signer.nextAlgorithm();
-			if (next !== undefined && next !== alg) {
+			if (next !== undefined && next !== signed && all.includes(signed)) {
 				c.log.warn("oidc.next_key_alg_differs", {
-					reason: `keys.next signs with ${next}, not oidc.id-token-alg's ${alg}: when it becomes keys.signing, set id-token-alg to ${next} with it`,
+					reason: listed
+						? `keys.next signs with ${next}, not keys.signing's ${signed}, which oidc.id-token-algorithms names: when it becomes keys.signing, take ${signed} out of the list with it, or give it a ring of its own`
+						: `keys.next signs with ${next}, not oidc.id-token-alg's ${signed}: when it becomes keys.signing, set id-token-alg to ${next} with it`,
 				});
 			}
-			return alg;
+			return chosen;
 		}),
-		// One for every client: a record naming another is refused by the section.
+		m.provide(clientSection).by(async (c) => clientSectionOf(await c.get(idTokenAlgs))),
 		m.provide(idTokenAlgOf).by(async (c) => {
-			const alg = await c.get(idTokenAlg);
-			return () => alg;
+			const { byDefault } = await c.get(idTokenAlgs);
+			const section = await c.get(clientSection);
+			return (client) => client.section(section)["id-token-alg"] ?? byDefault;
 		}),
-		m.contribute(metadataSections).by(async (c) => clientSectionOf(await c.get(idTokenAlg))),
-		m
-			.contribute(documentCopies)
-			.by(async (c) => clientCopyOf(clientSectionOf(await c.get(idTokenAlg)))),
+		m.contribute(metadataSections).by((c) => c.get(clientSection)),
+		m.contribute(documentCopies).by(async (c) => clientCopyOf(await c.get(clientSection))),
 		m.provide(releasedClaims).by(async (c) => releasedOver(await c.get(subjectAttributes))),
-		m
-			.provide(idTokenHints)
-			.by(async (c) => hintsOver({ keys: await c.get(keys), issuer: (await c.get(issuer)).url })),
-		m
-			.contribute(hintReaders)
-			.by(async (c) =>
-				hintReaderOf(hintsOver({ keys: await c.get(keys), issuer: (await c.get(issuer)).url })),
-			),
+		m.provide(idTokenHints).by(async (c) => {
+			const { all, listed } = await c.get(idTokenAlgs);
+			return hintsOver({
+				keys: await c.get(keys),
+				issuer: (await c.get(issuer)).url,
+				...(listed ? { algorithms: all } : {}),
+			});
+		}),
+		m.contribute(hintReaders).by(async (c) => hintReaderOf(await c.get(idTokenHints))),
 		m.contribute(idTokens).by(async (c) => {
-			// Every client's ID tokens: a client naming another algorithm is refused by its section.
-			await c.get(idTokenAlg);
+			const algOf = await c.get(idTokenAlgOf);
 			const signer = await c.get(keys);
 			const issuerUrl = (await c.get(issuer)).url;
 			const lifetime = c.section["id-token-lifetime"];
@@ -137,6 +139,7 @@ export default defineModule(
 							...(r.acr !== undefined ? { acr: r.acr } : {}),
 						},
 						"JWT",
+						{ algorithm: algOf(r.client) },
 					);
 				},
 			};
@@ -150,10 +153,9 @@ export default defineModule(
 		m.contribute(metadata).by(() => ({ name: "claims_supported", value: ["sub", ...tableClaims] })),
 		// `sub` is the user's subject, the same for every client.
 		m.contribute(metadata).by(() => ({ name: "subject_types_supported", value: ["public"] })),
-		// ID tokens are signed with keys' current key alone.
 		m.contribute(metadata).by(async (c) => ({
 			name: "id_token_signing_alg_values_supported",
-			value: [await c.get(idTokenAlg)],
+			value: [...(await c.get(idTokenAlgs)).all],
 		})),
 	],
 );
