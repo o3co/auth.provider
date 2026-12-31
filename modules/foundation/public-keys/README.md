@@ -13,11 +13,11 @@
 - `verifiesUnder`: whether a JWK may verify, under an algorithm or any of `verifyAlgorithms`, typed as `VerifyAlgorithm`; `isVerifyAlgorithm` tells one from any other name.
 - `publicMembers`: a JWK rebuilt from its type's public members alone, without reading it.
 - `isCanonicalJws`: whether a compact JWS is written in its one form.
-- `verifiedPayload` (a compact JWS, a public key read, one algorithm) → the payload its signature holds for, or none. Beside `verifyAlgorithms` it knows ML-DSA-44, -65 and -87 (RFC 9964), which no setting can name yet.
+- `verifiedPayload` (a compact JWS, a public key read, one algorithm) → the payload its signature holds for, or none. It knows `verifyAlgorithms`, ML-DSA-44, -65 and -87 (RFC 9964) among them.
 
 ## Invariants
 - A JWK with a private member, a `kid` that is no string, or a key member not in the one base64url form its bytes encode, is refused; so is a private PEM. So one key has one JWK.
-- A key may verify only for signatures (`use`, `key_ops`) and only under an algorithm its kind and curve fit.
+- A key may verify only for signatures (`use`, `key_ops`) and only under an algorithm its kind and curve fit, or, for ML-DSA, the length of its `pub`.
 - Of a certificate its key alone is taken: its validity, issuer and chain are unread.
 - An `AKP` key names its `alg`, as RFC 9964 asks, and its `pub` is of that ML-DSA set's length, or it is no key.
 - `verifiedPayload` refuses alike under every algorithm: a header whose `alg` is another, a `crit` naming anything but `b64`, a key that is private or of another kind. A `b64` that `crit` does not name is ignored. One answer differs: under a `b64` of false that `crit` names, ML-DSA gives none, and the others the segment undecoded, which is no JSON object where the caller asked `isCanonicalJws` first, as each does.
