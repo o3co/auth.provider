@@ -130,7 +130,7 @@ Tokens name the key that signed them (`kid`). An instance verifies a token by th
 3. **Sign with the new key.**
    - Move the new key from `keys.next` to `keys.signing`.
    - Where the new key's `alg` is another, set `oidc.id-token-alg` to it in the same change, and any registered client's `sections.oidc.id-token-alg` that names the old one: an instance whose signing key does not sign with `oidc.id-token-alg` refuses to boot. Until then each start warns `oidc.next_key_alg_differs`. A client read from a metadata document that names the old one in `id_token_signed_response_alg` is refused from the promotion on, at each request, until its relying party changes the document: neither the boot nor the warning shows it, so tell those relying parties first.
-   - Move the old key to `keys.previous`, with an `expires-at` later than now plus the longest token lifetime. The access-token lifetime is 3600 seconds by default; count refresh and ID tokens if they are verified by this key.
+   - Move the old key to `keys.previous`, with an `expires-at` later than now plus the longest token lifetime. The access-token lifetime is 3600 seconds by default; count refresh and ID tokens if they are verified by this key, and `rp-logout.hint-max-age` (a day by default) for an ID token sent as a logout's `id_token_hint`, which is refused once its key is gone.
    - Restart every instance. During a rolling restart, the instances not yet restarted already publish and verify the new key, because of step 1.
 4. **Retire the old key.** After its `expires-at`, remove it from `keys.previous` at the next restart. Tokens it signed are refused with `kid_expired` from its `expires-at`, and with `kid_unknown` once it is removed.
 
@@ -145,7 +145,7 @@ None of these steps needs a new image. Keep the ring in a HOCON file of its own,
 Choose what to move to:
 
 - **`RS256`, or `ES384`**, where your resource servers and relying parties verify nothing newer. Neither withstands a quantum computer; both are deprecated after 2028.
-- **`ML-DSA-65`** (RFC 9964), post-quantum, where they verify it. Its tokens are long: about 5 KB. Check the header limits of every proxy and server they pass first. Prefer `ML-DSA-44` for DPoP proofs, as a proof carries its key too.
+- **`ML-DSA-65`** (RFC 9964), post-quantum, where they verify it. Its tokens are long: about 5 KB. Check the header limits of every proxy and server they pass first. Prefer `ML-DSA-44` for DPoP proofs, as a proof carries its key too, and name it in `dpop.algorithms`, which leaves it out by default.
 
 Where everyone who verifies your tokens takes the new algorithm at once, and neither `tokens.access-token-alg` nor `oidc.id-token-algorithms` is written, [rotate the signing key](#rotating-the-signing-key) and you are done. Otherwise move access tokens and ID tokens each on their own, with a second key ring. Do each step on every instance before the next.
 
@@ -155,7 +155,7 @@ First finish any rotation under way, so that `keys.next` and `keys.previous` hol
 
 1. Add the ring as `keys.rings.<name>`, with its `alg` and a `signing` key. Nothing signs with it yet. Wait at least `keys.jwks-cache` after the last instance restarted, and make sure a verifier that keeps the key set longer has read it again.
 2. Write `tokens.access-token-alg` as the algorithm in use now, and the new one in `tokens.access-token-also-accepted`, with an `expires-at` well after the next step ends on every instance.
-3. Swap the two: the new algorithm in `access-token-alg`, the old one in `access-token-also-accepted`, with an `expires-at` later than the last instance's restart plus the longest an access token lives: `tokens.access-token-lifetime`, or `token-exchange.max-lifetime` where that is longer.
+3. Swap the two: the new algorithm in `access-token-alg`, the old one in `access-token-also-accepted`, with an `expires-at` later than the last instance's restart plus the longest an access token lives: `tokens.access-token-lifetime`, or `token-exchange.max-lifetime` where that is longer. A grant of your own module may give one up to a day.
 4. Once that time has passed, remove the old entry. Until each entry's time, every start warns `tokens.access_token_also_accepted`.
 
 **ID tokens:**
