@@ -53,7 +53,7 @@ From `@mod/client-assertion`.
 |---|---|---|---|---|---|---|
 | `client-assertion.max-lifetime` | string | `1h` |  |  |  | The longest lifetime a client assertion may have, from `1s` to `1d` in whole seconds. |
 | `client-assertion.clock-skew` | string | `30s` |  |  |  | How far a client's clock may be off when an assertion's times are checked, from `0s` to `5m` in whole seconds. |
-| `client-assertion.algorithms` | list of RS256 \| RS384 \| RS512 \| PS256 \| PS384 \| PS512 \| ES256 \| ES384 \| ES512 \| EdDSA | `["RS256","ES256","ES384","ES512","EdDSA"]` |  |  |  | The algorithms a client's assertion may be signed with: asymmetric ones only, by default one for each kind of key. |
+| `client-assertion.algorithms` | list of RS256 \| RS384 \| RS512 \| PS256 \| PS384 \| PS512 \| ES256 \| ES384 \| ES512 \| EdDSA \| ML-DSA-44 \| ML-DSA-65 \| ML-DSA-87 | `["RS256","ES256","ES384","ES512","EdDSA"]` |  |  |  | The algorithms a client's assertion may be signed with: asymmetric ones only, by default one for each kind of key but ML-DSA's, which are named to be taken. |
 
 ## clients
 
@@ -130,7 +130,7 @@ From `@mod/dpop`.
 
 | Key | Type | Default | Required | Variable | Example | Description |
 |---|---|---|---|---|---|---|
-| `dpop.algorithms` | list of ES256 \| ES384 \| EdDSA \| RS256 | `["ES256","ES384","EdDSA","RS256"]` |  |  |  | The signing algorithms a DPoP proof may use. |
+| `dpop.algorithms` | list of ES256 \| ES384 \| EdDSA \| RS256 \| ML-DSA-44 \| ML-DSA-65 \| ML-DSA-87 | `["ES256","ES384","EdDSA","RS256"]` |  |  |  | The signing algorithms a DPoP proof may use. ML-DSA is named to be taken: a proof with its key is about 6 KB under ML-DSA-44, 8 under -65 and 11 under -87, beside the token in one request's headers, which Node takes to 16 KiB in all and a proxy often to less. |
 | `dpop.proof-window` | string | `1m` |  |  |  | How far a proof's `iat` may lie from the clock on either side, from `1s` to `5m` in whole seconds. |
 | `dpop.proofs` | integer (1–100000) | `60` |  |  |  | Proofs a token's subject may present at resources in each `proofs-window`, one count shared by all its clients, from 1 to 100000. |
 | `dpop.proofs-window` | string | `1m` |  |  |  | The window `proofs` is counted over, from `1s` to `1h` in whole seconds. |
@@ -157,11 +157,11 @@ From `@mod/exchange-id-tokens`.
 | `exchange-id-tokens.apple` | object |  |  |  |  | Takes Apple's id_tokens when written. |
 | `exchange-id-tokens.apple.upstream` | string | `apple` when `exchange-id-tokens.apple` is set |  |  |  | The upstream's name, by which users finds the account an id_token's `sub` is linked to. |
 | `exchange-id-tokens.apple.clients` | map |  | when `exchange-id-tokens.apple` is set |  |  | This provider's client IDs, each with the id_tokens it may exchange. |
-| `exchange-id-tokens.apple.algorithms` | list of RS256 \| RS384 \| RS512 \| PS256 \| PS384 \| PS512 \| ES256 \| ES384 \| ES512 \| EdDSA | `["RS256"]` when `exchange-id-tokens.apple` is set |  |  |  | The algorithms Apple's id_tokens may be signed with: asymmetric ones only, RS256 by default. |
+| `exchange-id-tokens.apple.algorithms` | list of RS256 \| RS384 \| RS512 \| PS256 \| PS384 \| PS512 \| ES256 \| ES384 \| ES512 \| EdDSA \| ML-DSA-44 \| ML-DSA-65 \| ML-DSA-87 | `["RS256"]` when `exchange-id-tokens.apple` is set |  |  |  | The algorithms Apple's id_tokens may be signed with: asymmetric ones only, RS256 by default. |
 | `exchange-id-tokens.google` | object |  |  |  |  | Takes Google's id_tokens when written. |
 | `exchange-id-tokens.google.upstream` | string | `google` when `exchange-id-tokens.google` is set |  |  |  | The upstream's name, by which users finds the account an id_token's `sub` is linked to. |
 | `exchange-id-tokens.google.clients` | map |  | when `exchange-id-tokens.google` is set |  |  | This provider's client IDs, each with the id_tokens it may exchange. |
-| `exchange-id-tokens.google.algorithms` | list of RS256 \| RS384 \| RS512 \| PS256 \| PS384 \| PS512 \| ES256 \| ES384 \| ES512 \| EdDSA | `["RS256"]` when `exchange-id-tokens.google` is set |  |  |  | The algorithms Google's id_tokens may be signed with: asymmetric ones only, RS256 by default. |
+| `exchange-id-tokens.google.algorithms` | list of RS256 \| RS384 \| RS512 \| PS256 \| PS384 \| PS512 \| ES256 \| ES384 \| ES512 \| EdDSA \| ML-DSA-44 \| ML-DSA-65 \| ML-DSA-87 | `["RS256"]` when `exchange-id-tokens.google` is set |  |  |  | The algorithms Google's id_tokens may be signed with: asymmetric ones only, RS256 by default. |
 
 ## external-jwt
 
@@ -917,7 +917,7 @@ From `@mod/client-assertion`.
 
 | Key | Type | Default | Required | Description |
 |---|---|---|---|---|
-| `sections.client-assertion.keys` | list of map | `[]` |  | The client's public keys for its assertions, as JWKs: RSA, EC or OKP, with no private member; never beside `jwks-uri`. A registered client's key that none of `client-assertion.algorithms` reads is warned of at every start, by its place; deprecated, a later release refuses boot for it. |
+| `sections.client-assertion.keys` | list of map | `[]` |  | The client's public keys for its assertions, as JWKs: RSA, EC, OKP or AKP (ML-DSA), with no private member; never beside `jwks-uri`. A registered client's key that none of `client-assertion.algorithms` reads is warned of at every start, by its place; deprecated, a later release refuses boot for it. |
 | `sections.client-assertion.jwks-uri` | string |  |  | Where the client publishes its key set, an https URL (http only where `outbound` allows plain http); never beside written `keys`. A registered client's one that `outbound` refuses refuses boot. |
 | `sections.client-assertion.accept-loose-audience` | boolean | `false` |  | Also takes, from this client, an assertion whose `aud` is the token endpoint's URL or a list holding the issuer's or the token endpoint's URL, as 0.18.5 did; each is logged. While set, an assertion the client made for another authorization server that names this one's token endpoint can be used here. For a client whose library names the token endpoint; a registered client that sets it is warned of at every start. |
 
@@ -1026,7 +1026,7 @@ From `@mod/idp-apple`.
 | `federation.idps.<name>.authorization-endpoint` | string | `https://appleid.apple.com/auth/authorize` |  | Where the browser is sent to log in at Apple; Apple's own unless named. |
 | `federation.idps.<name>.token-endpoint` | string | `https://appleid.apple.com/auth/token` |  | Where a code is exchanged for tokens; Apple's own unless named. |
 | `federation.idps.<name>.jwks-uri` | string | `https://appleid.apple.com/auth/keys` |  | Where the keys that sign Apple's id_tokens are read; Apple's own unless named. |
-| `federation.idps.<name>.algorithms` | list of RS256 \| RS384 \| RS512 \| PS256 \| PS384 \| PS512 \| ES256 \| ES384 \| ES512 \| EdDSA | `["RS256"]` |  | The algorithms Apple's id_tokens may be signed with: asymmetric ones only, RS256 by default, the one Apple signs with. |
+| `federation.idps.<name>.algorithms` | list of RS256 \| RS384 \| RS512 \| PS256 \| PS384 \| PS512 \| ES256 \| ES384 \| ES512 \| EdDSA \| ML-DSA-44 \| ML-DSA-65 \| ML-DSA-87 | `["RS256"]` |  | The algorithms Apple's id_tokens may be signed with: asymmetric ones only, RS256 by default, the one Apple signs with. |
 | `federation.idps.<name>.clock-skew` | string | `30s` |  | How far Apple's clock may be from ours, for its id_token's times: 0s to 5m. |
 | `federation.idps.<name>.end-session-endpoint` | string |  |  | Where to end the session at Apple, which has none of its own. |
 
@@ -1043,7 +1043,7 @@ From `@mod/idp-entra`.
 | `federation.idps.<name>.client-assertion-alg` | PS256 | `PS256` |  | The algorithm the client's assertions are signed with. |
 | `federation.idps.<name>.client-assertion-lifetime` | string | `5m` |  | How long a client's assertion is good for: 5m to 10m, as Entra asks. |
 | `federation.idps.<name>.authority` | string | `https://login.microsoftonline.com` |  | The origin every Entra endpoint and key set is under, and the one its issuer names; Microsoft's global cloud unless named. |
-| `federation.idps.<name>.algorithms` | list of RS256 \| RS384 \| RS512 \| PS256 \| PS384 \| PS512 \| ES256 \| ES384 \| ES512 \| EdDSA | `["RS256"]` |  | The algorithms Entra's id_tokens may be signed with: asymmetric ones only, one RSA one at most, RS256 by default, the one Entra signs with. |
+| `federation.idps.<name>.algorithms` | list of RS256 \| RS384 \| RS512 \| PS256 \| PS384 \| PS512 \| ES256 \| ES384 \| ES512 \| EdDSA \| ML-DSA-44 \| ML-DSA-65 \| ML-DSA-87 | `["RS256"]` |  | The algorithms Entra's id_tokens may be signed with: asymmetric ones only, one RSA one at most, RS256 by default, the one Entra signs with. |
 | `federation.idps.<name>.clock-skew` | string | `30s` |  | How far Entra's clock may be from ours, for its id_token's times: 0s to 5m. |
 
 ### federation.idps.<name> (type = github)
@@ -1073,7 +1073,7 @@ From `@mod/idp-google`.
 | `federation.idps.<name>.authorization-endpoint` | string | `https://accounts.google.com/o/oauth2/v2/auth` |  | Where the browser is sent to log in at Google; Google's own unless named. |
 | `federation.idps.<name>.token-endpoint` | string | `https://oauth2.googleapis.com/token` |  | Where a code is exchanged for tokens; Google's own unless named. |
 | `federation.idps.<name>.jwks-uri` | string | `https://www.googleapis.com/oauth2/v3/certs` |  | Where the keys that sign Google's id_tokens are read; Google's own unless named. |
-| `federation.idps.<name>.algorithms` | list of RS256 \| RS384 \| RS512 \| PS256 \| PS384 \| PS512 \| ES256 \| ES384 \| ES512 \| EdDSA | `["RS256"]` |  | The algorithms Google's id_tokens may be signed with: asymmetric ones only, RS256 by default, the one Google signs with. |
+| `federation.idps.<name>.algorithms` | list of RS256 \| RS384 \| RS512 \| PS256 \| PS384 \| PS512 \| ES256 \| ES384 \| ES512 \| EdDSA \| ML-DSA-44 \| ML-DSA-65 \| ML-DSA-87 | `["RS256"]` |  | The algorithms Google's id_tokens may be signed with: asymmetric ones only, RS256 by default, the one Google signs with. |
 | `federation.idps.<name>.clock-skew` | string | `30s` |  | How far Google's clock may be from ours, for its id_token's times: 0s to 5m. |
 | `federation.idps.<name>.end-session-endpoint` | string |  |  | Where to end the session at Google; without it, the browser goes back or to Google's logout page. |
 | `federation.idps.<name>.hosted-domains` | list of string |  |  | The Google Workspace domains a login must be from, by its id_token's `hd`; any account when not given. |
@@ -1094,7 +1094,7 @@ From `@mod/idp-oidc`.
 | `federation.idps.<name>.jwks-uri` | string |  |  | Where the keys that sign the IdP's id_tokens are read, without discovery. |
 | `federation.idps.<name>.end-session-endpoint` | string |  |  | Where a session at the IdP ends, without discovery; none when not given. |
 | `federation.idps.<name>.scopes` | list of string | `["openid"]` |  | The scopes asked of the IdP at a login, `openid` among them. |
-| `federation.idps.<name>.algorithms` | list of RS256 \| RS384 \| RS512 \| PS256 \| PS384 \| PS512 \| ES256 \| ES384 \| ES512 \| EdDSA | `["RS256","ES256","EdDSA"]` |  | The algorithms an id_token may be signed with: asymmetric ones only, by default one for each kind of key. Two for one kind (RS256 and PS256) leave a key of the IdP's set naming no alg unused. |
+| `federation.idps.<name>.algorithms` | list of RS256 \| RS384 \| RS512 \| PS256 \| PS384 \| PS512 \| ES256 \| ES384 \| ES512 \| EdDSA \| ML-DSA-44 \| ML-DSA-65 \| ML-DSA-87 | `["RS256","ES256","EdDSA"]` |  | The algorithms an id_token may be signed with: asymmetric ones only, by default one for each kind of key but ML-DSA's. Two for one kind (RS256 and PS256) leave a key of the IdP's set naming no alg unused. |
 | `federation.idps.<name>.endpoint-hosts` | list of string | `[]` |  | Hosts besides the issuer's its endpoints may be on, as host-entries reads a host list. |
 | `federation.idps.<name>.read-userinfo` | boolean | `false` |  | Reads the IdP's UserInfo after each login, with its access token, for profile claims its id_token leaves out; the answer must name the id_token's subject. UserInfo and the description it is read from must then be https. |
 | `federation.idps.<name>.userinfo-endpoint` | string |  |  | Where UserInfo is read, without discovery; only with read-userinfo. |
