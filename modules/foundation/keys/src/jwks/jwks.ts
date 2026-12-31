@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { type HttpRequest, type HttpResponse, jsonAnswer } from "@mod/http";
 import { setting } from "@mod/kernel";
 import { z } from "zod";
-import { expired, type Ring } from "../signing/ring.ts";
+import { allRings, expired, type Rings } from "../signing/ring.ts";
 
 function etagMatches(header: string | undefined, etag: string): boolean {
 	return header?.split(",").some((tag) => tag.trim() === etag) ?? false;
@@ -21,12 +21,14 @@ export const jwksSettings = {
 
 /** The set, cached `cacheSeconds` by whoever reads it. */
 export function jwksResponse(
-	ring: Ring,
+	rings: Rings,
 	now: number,
 	request: HttpRequest,
 	cacheSeconds: number,
 ): HttpResponse {
-	const published = ring.publicKeys.filter((k) => !expired(k, () => now));
+	const published = allRings(rings)
+		.flatMap((ring) => ring.publicKeys)
+		.filter((k) => !expired(k, () => now));
 	if (published.length === 0) {
 		return jsonAnswer(404, { error: "jwks_not_published" });
 	}

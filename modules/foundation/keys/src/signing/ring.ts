@@ -1,6 +1,6 @@
 import { createPrivateKey, createPublicKey, createSecretKey, type KeyObject } from "node:crypto";
 import { bytesOf } from "../secret/secret.ts";
-import type { AsymmetricAlg, Section } from "./section.ts";
+import type { AsymmetricAlg, RingSection, Section } from "./section.ts";
 
 export interface RingKey {
 	readonly kid: string;
@@ -16,6 +16,13 @@ export interface Ring {
 	/** Keys safe to publish: the signing key's public half (unless HS256), the previous keys and the next. */
 	readonly publicKeys: readonly RingKey[];
 }
+
+/** Every ring: the default one, used where no algorithm is named, and those beside it. */
+export interface Rings {
+	readonly main: Ring;
+	readonly further: readonly Ring[];
+}
+export const allRings = ({ main, further }: Rings): readonly Ring[] => [main, ...further];
 
 /** RS256's least modulus, in bits (RFC 7518 §3.3). */
 const rsaModulusFloor = 2048;
@@ -55,7 +62,7 @@ function parsed(read: () => KeyObject): KeyObject | undefined {
 	}
 }
 
-function signingKey(signing: Section["signing"]): RingKey | undefined {
+function signingKey(signing: RingSection["signing"]): RingKey | undefined {
 	if (signing.alg === "HS256") {
 		return {
 			kid: signing.kid,
@@ -73,7 +80,7 @@ function signingKey(signing: Section["signing"]): RingKey | undefined {
 }
 
 /** Returns the config path that cannot be read as a key of its alg, or the ring. */
-export function readRing(section: Section): Ring | { readonly unreadable: string } {
+function readRing(section: RingSection): Ring | { readonly unreadable: string } {
 	const signing = signingKey(section.signing);
 	if (!signing) return { unreadable: "signing.private-key" };
 	const publicKeys: RingKey[] =
@@ -96,4 +103,31 @@ export function readRing(section: Section): Ring | { readonly unreadable: string
 	const next = { kid: coming.kid, alg: coming.alg, key };
 	publicKeys.push(next);
 	return { signing, next, publicKeys };
+}
+
+/** A key no ring can be made with: its config path, and the path of the algorithm it is not of. */
+export interface UnreadableKey {
+	readonly unreadable: string;
+	readonly alg: string;
+}
+
+/** Returns the first key that cannot be read as one of its algorithm, or the rings. */
+export function readRings(section: Section): Rings | UnreadableKey {
+	const main = readRing(section);
+	if ("unreadable" in main) {
+		return { ...main, alg: main.unreadable.replace(/[^.]+$/, "alg") };
+	}
+	const further: Ring[] = [];
+	for (const [name, { alg, signing, next, previous }] of Object.entries(section.rings)) {
+		const read = readRing({
+			signing: { ...signing, alg },
+			next: next && { ...next, alg },
+			previous: previous.map((key) => ({ ...key, alg })),
+		});
+		if ("unreadable" in read) {
+			return { unreadable: `rings.${name}.${read.unreadable}`, alg: `rings.${name}.alg` };
+		}
+		further.push(read);
+	}
+	return { main, further };
 }

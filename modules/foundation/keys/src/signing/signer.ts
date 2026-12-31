@@ -9,7 +9,7 @@ import {
 	type ProtectedHeaderParameters,
 } from "jose";
 import type { AccessTokenSigning, Keys, VerifyResult } from "../contract.ts";
-import { expired, type Ring, type RingKey } from "./ring.ts";
+import { allRings, expired, type Ring, type RingKey, type Rings } from "./ring.ts";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -57,8 +57,8 @@ function claimsOf(payload: Uint8Array): unknown {
 	}
 }
 
-/** Signing and verifying under a `typ`, with the ring's keys. */
-type RingSigner = Pick<Keys, "sign" | "verify">;
+/** Signing and verifying under a `typ`, with the rings' keys. */
+type RingSigner = Pick<Keys, "sign" | "verify" | "algorithms">;
 
 /** The key paths of the claims whose value is null, in objects at any depth, arrays' among them. */
 function nullClaims(value: unknown, at = "", found: string[] = []): string[] {
@@ -74,13 +74,23 @@ function nullClaims(value: unknown, at = "", found: string[] = []): string[] {
 	return found;
 }
 
-function ringSigner(ring: Ring, now: () => number, log: Log): RingSigner {
-	// An HS256 secret verifies its own tokens; an asymmetric signing key verifies through its public half.
-	const verifiers =
-		ring.signing.alg === "HS256" ? [ring.signing, ...ring.publicKeys] : ring.publicKeys;
-	const byKid = new Map(verifiers.map((k) => [k.kid, k]));
+/** An HS256 secret verifies its own tokens; an asymmetric signing key verifies through its public half. */
+const verifiersOf = ({ signing, publicKeys }: Ring): readonly RingKey[] =>
+	signing.alg === "HS256" ? [signing, ...publicKeys] : publicKeys;
+
+function ringSigner(rings: Rings, now: () => number, log: Log): RingSigner {
+	const byDefault = new Set(verifiersOf(rings.main));
+	const byKid = new Map(
+		allRings(rings)
+			.flatMap(verifiersOf)
+			.map((k) => [k.kid, k]),
+	);
+	const signingBy = new Map(allRings(rings).map(({ signing }) => [signing.alg, signing]));
 	return {
-		sign: async (claims, typ) => {
+		algorithms: () => [...signingBy.keys()],
+		sign: async (claims, typ, { algorithm } = {}) => {
+			const key = algorithm === undefined ? rings.main.signing : signingBy.get(algorithm);
+			if (!key) throw new TypeError("keys: no current key signs with the algorithm named");
 			// No claim is written as null (OpenID Connect Core §13.3): one with no value is left out.
 			// Read back from what is signed: NaN, Infinity, undefined in a list and a toJSON's null are null there too.
 			const nulls = nullClaims(JSON.parse(JSON.stringify(claims)));
@@ -89,14 +99,18 @@ function ringSigner(ring: Ring, now: () => number, log: Log): RingSigner {
 				log.error("keys.null_claims", { claims: nulls.join(" ") });
 				throw new TypeError(`keys: claims are null: ${nulls.join(" ")}`);
 			}
-			return compactJws(encoder.encode(JSON.stringify(claims)), typ, ring.signing);
+			return compactJws(encoder.encode(JSON.stringify(claims)), typ, key);
 		},
-		verify: async (token, typ): Promise<VerifyResult> => {
+		verify: async (token, typ, { algorithms } = {}): Promise<VerifyResult> => {
 			const header = isCanonicalJws(token) ? headerOf(token) : undefined;
 			if (!header) return { kind: "invalid", reason: "malformed" };
 			if (header.typ !== typ) return { kind: "invalid", reason: "typ" };
 			const key = typeof header.kid === "string" ? byKid.get(header.kid) : undefined;
-			if (!key) return { kind: "invalid", reason: "kid_unknown" };
+			// By the key's own algorithm, never the header's: a key kept in the default ring, or in one
+			// beside it, verifies nothing for a caller that names other algorithms.
+			if (!key || !(algorithms ? algorithms.includes(key.alg) : byDefault.has(key))) {
+				return { kind: "invalid", reason: "kid_unknown" };
+			}
 			if (expired(key, now)) return { kind: "invalid", reason: "kid_expired" };
 			const payload = await signedPayload(token, key);
 			if (!payload) return { kind: "invalid", reason: "signature" };
@@ -120,28 +134,37 @@ const refusingAccessTokens = (typ: string) => {
 	}
 };
 
-export function signer(ring: Ring, now: () => number, log: Log): Omit<Keys, "keySetPath"> {
-	const { sign, verify } = ringSigner(ring, now, log);
+export function signer(rings: Rings, now: () => number, log: Log): Omit<Keys, "keySetPath"> {
+	const { sign, verify, algorithms } = ringSigner(rings, now, log);
+	const { signing, next } = rings.main;
 	return {
-		sign: async (claims, typ) => {
+		sign: async (claims, typ, by) => {
 			refusingAccessTokens(typ);
-			return sign(claims, typ);
+			return sign(claims, typ, by);
 		},
-		verify: async (token, typ) => {
+		verify: async (token, typ, by) => {
 			refusingAccessTokens(typ);
-			return verify(token, typ);
+			return verify(token, typ, by);
 		},
-		asymmetric: () => ring.signing.alg !== "HS256",
-		algorithm: () => ring.signing.alg,
-		nextAlgorithm: () => ring.next?.alg,
+		asymmetric: () => signing.alg !== "HS256",
+		algorithm: () => signing.alg,
+		nextAlgorithm: () => next?.alg,
+		algorithms,
 	};
 }
 
 /** Access tokens, signed and verified as `at+jwt` alone. */
-export function accessSigner(ring: Ring, now: () => number, log: Log): AccessTokenSigning {
-	const { sign, verify } = ringSigner(ring, now, log);
+export function accessSigner(rings: Rings, now: () => number, log: Log): AccessTokenSigning {
+	const { sign, verify, algorithms } = ringSigner(rings, now, log);
+	const written = new Set(
+		allRings(rings)
+			.flatMap(verifiersOf)
+			.map(({ alg }) => alg),
+	);
 	return {
-		sign: (claims) => sign(claims, "at+jwt"),
-		verify: (token) => verify(token, "at+jwt"),
+		sign: (claims, by) => sign(claims, "at+jwt", by),
+		verify: (token, by) => verify(token, "at+jwt", by),
+		algorithms,
+		writtenAlgorithms: () => [...written],
 	};
 }
