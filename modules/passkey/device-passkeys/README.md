@@ -1,7 +1,7 @@
 # device-passkeys
 
 ## Responsibilities
-- Owns what a device-bound login is, and adds `hwk` to its amr: a passkey login whose request also holds a proof by the key of the device that passkey was registered on.
+- Owns what a device-bound login is, as the first invariant says, and adds `hwk` to its amr: it judges the device proof a passkey login's request holds beside the assertion.
 - Internal modules, each as its own card says: `proof` and `evidence`.
 
 ## Not here
