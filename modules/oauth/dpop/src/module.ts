@@ -21,10 +21,12 @@ const spentName = (jkt: string, jti: string) =>
 
 const section = z.strictObject({
 	algorithms: z
-		.array(z.enum(["ES256", "ES384", "EdDSA", "RS256"]))
+		.array(z.enum(["ES256", "ES384", "EdDSA", "RS256", "ML-DSA-44", "ML-DSA-65", "ML-DSA-87"]))
 		.min(1)
 		.prefault(["ES256", "ES384", "EdDSA", "RS256"])
-		.describe("The signing algorithms a DPoP proof may use."),
+		.describe(
+			"The signing algorithms a DPoP proof may use. ML-DSA is named to be taken: a proof with its key is about 6 KB under ML-DSA-44, 8 under -65 and 11 under -87, beside the token in one request's headers, which Node takes to 16 KiB in all and a proxy often to less.",
+		),
 	"proof-window": setting
 		.duration("s")
 		.pipe(z.number().int().min(1).max(widestWindow))
