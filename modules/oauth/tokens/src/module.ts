@@ -21,7 +21,7 @@ import { expiryOf, keptGrant, lifetimeOf, tokenId } from "./limits.ts";
 import { namedBy } from "./reference.ts";
 import { section } from "./section.ts";
 import { standingOf } from "./standing/standing.ts";
-import { type Act, checkingWith, compactLimit } from "./verification.ts";
+import { type Act, checkingWith, compactLimit } from "./verification/verification.ts";
 
 const actOf = (actor: Actor): Act => ({
 	sub: actor.subject,
