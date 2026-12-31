@@ -4,6 +4,7 @@ import { defineModule } from "@mod/kernel";
 import { accessTokenSigning, keys } from "@mod/keys";
 import { senderBinding } from "@mod/sender-binding";
 import { denylistAllowanceMs, denylistOver, revokedTokens } from "@mod/token-denylist";
+import { chosenBy } from "./algorithms/algorithms.ts";
 import {
 	type AccessGrant,
 	type Actor,
@@ -76,7 +77,9 @@ export default defineModule(
 			.provide(issuanceFencing)
 			.by(async (c) => fencingOver(await c.collect(issuanceFences), c.random)),
 		m.provide(tokens).by(async (c) => {
-			const signing = await c.get(accessTokenSigning);
+			const choice = chosenBy(c.section, await c.get(accessTokenSigning), c.clock.now);
+			if (choice.kind === "refused") return c.refuse(`tokens.${choice.setting}`, choice.reason);
+			const { signing } = choice;
 			const bindings = await c.get(senderBinding);
 			const subjects = await c.collect(subjectChecks);
 			// Exactly one module checks subject revocation, or the operator states that none does.
@@ -104,6 +107,9 @@ export default defineModule(
 				c.log.warn("tokens.revocation_unsupported", {
 					reason: "an access token issued cannot be revoked before it expires",
 				});
+			}
+			for (const { alg, "expires-at": until } of choice.alsoAccepted) {
+				c.log.warn("tokens.access_token_also_accepted", { alg, until });
 			}
 			const conditions = [...(await c.collect(accessConditions)), ...subjects];
 			const denylist = denylistOver(

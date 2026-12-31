@@ -833,6 +833,8 @@ From `@mod/tokens`.
 | Key | Type | Default | Required | Variable | Example | Description |
 |---|---|---|---|---|---|---|
 | `tokens.access-token-lifetime` | string | `1h` |  |  |  | How long an access token lives, from when it is asked for (the issuance policies' wait included), from `2s` to `1d` in whole seconds; the range is fixed: under two seconds a token signed in whole seconds keeps under one, and a day is the ceiling every lifetime is held to. |
+| `tokens.access-token-alg` | string |  |  |  |  | The algorithm access tokens are signed with, one a current key in `keys` signs with; only keys of it, and of `access-token-also-accepted`, verify them. Unset, the default ring signs and verifies them. |
+| `tokens.access-token-also-accepted` | list of map | `[]` |  |  |  | Further algorithms access tokens are accepted in, each (`alg`) until its `expires-at`, while `access-token-alg` changes; every start warns of one still accepted. It needs `access-token-alg`. |
 | `tokens.revocation` | denylist \| unsupported |  | yes | `TOKENS_REVOCATION` | `denylist` | Whether revoked access tokens are kept in a denylist and refused, or revocation is not supported. |
 | `tokens.issuance-timeout` | string | `10s` |  |  |  | How long the issuance policies may take together, from `1s` to `1m`; past it, the issuance is unavailable. |
 | `tokens.subject-check` | none |  |  |  |  | Stated where no module checks subject revocation on access tokens. |

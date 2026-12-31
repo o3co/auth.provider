@@ -12,6 +12,26 @@ export const section = z.strictObject({
 		.describe(
 			"How long an access token lives, from when it is asked for (the issuance policies' wait included), from `2s` to `1d` in whole seconds; the range is fixed: under two seconds a token signed in whole seconds keeps under one, and a day is the ceiling every lifetime is held to.",
 		),
+	"access-token-alg": z
+		.string()
+		.min(1)
+		.optional()
+		.describe(
+			"The algorithm access tokens are signed with, one a current key in `keys` signs with; only keys of it, and of `access-token-also-accepted`, verify them. Unset, the default ring signs and verifies them.",
+		),
+	"access-token-also-accepted": z
+		.array(
+			z.strictObject({
+				alg: z.string().min(1).describe("An algorithm of a key written in `keys`."),
+				"expires-at": z.iso
+					.datetime({ offset: true })
+					.describe("When access tokens of the algorithm stop being accepted."),
+			}),
+		)
+		.prefault([])
+		.describe(
+			"Further algorithms access tokens are accepted in, each (`alg`) until its `expires-at`, while `access-token-alg` changes; every start warns of one still accepted. It needs `access-token-alg`.",
+		),
 	revocation: z
 		.enum(["denylist", "unsupported"])
 		.describe(
