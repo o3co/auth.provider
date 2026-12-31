@@ -42,6 +42,7 @@ const made = {
 	pqNext: generateKeyPairSync("ml-dsa-65"),
 	p256: generateKeyPairSync("ec", { namedCurve: "P-256" }),
 	p256Old: generateKeyPairSync("ec", { namedCurve: "P-256" }),
+	p384: generateKeyPairSync("ec", { namedCurve: "P-384" }),
 };
 const priv = (key: KeyObject) => key.export({ format: "pem", type: "pkcs8" }).toString();
 const pub = (key: KeyObject) => key.export({ format: "pem", type: "spki" }).toString();
@@ -92,6 +93,18 @@ describe("further rings", () => {
 		expect([...access.algorithms()].sort()).toEqual(signing);
 		expect([k.algorithm(), k.nextAlgorithm(), k.asymmetric()]).toEqual(["RS256", undefined, true]);
 		expect((await open(main)).k.algorithms()).toEqual(["RS256"]);
+	});
+
+	it("leave the default ring's next key verifying where no algorithm is named", async () => {
+		const next = { kid: "main-next", alg: "ES384", "public-key": pub(made.p384.publicKey) };
+		const { k } = await open({ ...both, next });
+		expect(k.nextAlgorithm()).toBe("ES384");
+		const token = await (await signerWith("ES384", made.p384.privateKey, "main-next")).k.sign(
+			{},
+			"JWT",
+		);
+		expect((await k.verify(token, "JWT")).kind).toBe("valid");
+		expect(await k.verify(token, "JWT", { algorithms: ["ML-DSA-65"] })).toEqual(unknown);
 	});
 
 	it("tell the algorithms of every key written, the next and the previous among them, ended or not", async () => {
@@ -179,8 +192,13 @@ describe("further rings", () => {
 	it("never let another ring's key stand for the kid a token names", async () => {
 		const { k } = await open(both);
 		const forged = await (await signerWith("ES256", made.p256.privateKey, "pq")).k.sign({}, "JWT");
-		for (const algorithms of [["ML-DSA-65"], ["ES256"], ["ES256", "ML-DSA-65"], undefined]) {
-			expect((await k.verify(forged, "JWT", algorithms && { algorithms })).kind).toBe("invalid");
+		for (const [algorithms, reason] of [
+			[["ML-DSA-65"], "signature"],
+			[["ES256", "ML-DSA-65"], "signature"],
+			[["ES256"], "kid_unknown"],
+			[undefined, "kid_unknown"],
+		] as const) {
+			expect(await k.verify(forged, "JWT", { algorithms })).toEqual({ kind: "invalid", reason });
 		}
 	});
 

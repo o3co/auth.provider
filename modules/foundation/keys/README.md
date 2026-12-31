@@ -8,10 +8,10 @@
 
 ## Offers
 - `keys`: sign claims under a `typ` (adding the `kid`), and verify a token, answering valid with frozen claims or why not (`malformed`, `typ`, `kid_unknown`, `kid_expired`, `signature`). Either refuses the access token type (`at+jwt` in any case, `application/` and media type parameters too) as the caller's TypeError.
-- `keys`' algorithms: the one the default ring signs with (`algorithm`), the one its next key will (`nextAlgorithm`, none without a next key), and every ring's (`algorithms`).
+- `keys`' algorithms: the one the default ring signs with (`algorithm`) and whether that is asymmetric (`asymmetric`), the one its next key will (`nextAlgorithm`, none without a next key), and every ring's (`algorithms`).
 - Signing and verifying name an algorithm or none: `sign` one, whose current key signs; `verify` a list, whose keys alone verify, whichever ring holds them. With none named, the default ring alone does both.
 - `accessTokenSigning`: sign claims as an access token (`at+jwt`, adding the `kid`) and verify one, under the rings, names and answers of `keys`, and tell the algorithms of every key written (`writtenAlgorithms`): the one way to either, taken by the module `tokens` alone (any other taking it refuses boot; it binds the modules of a trusted composition, not code that imports `keys` itself), and imported by `tokens` alone, as the manifest's `takenBy` declares.
-- Whether signing is asymmetric, the `alg` it signs with, and the path of the public key set, a route contributed to `http` that answers its listed origins.
+- The path of the public key set (`keySetPath`), a route contributed to `http` that answers its listed origins.
 - `secretBytes` (exactly or at least n): the setting of a secret's bytes every module takes, strict base64 of at least 8 byte values, never a `REPLACE-` sample; a refusal never names the value.
 - `bearerToken` (at least n): the setting of a bearer token sent to an outside party, an RFC 6750 b64token of at least n bytes and 8 byte values of key material however read (as written, hex or base64), never a `REPLACE-` sample; a refusal never names the value.
 - Operator section: `signing` (`kid`, `alg`, and a PKCS8 PEM `private-key`, or for HS256 a `secret`, its bytes the HMAC key as `secret-encoding` reads them: `hex`, `base64` or `utf8`, the text's own; unset, hex where the value is whole bytes of hex, else base64), `next` (`kid`, `alg`, `public-key`), `previous` (`kid`, `alg`, `public-key`, `expires-at`), `jwks-cache` (1m–1d, default `5m`: how long verifiers may cache the set).

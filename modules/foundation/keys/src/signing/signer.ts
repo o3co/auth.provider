@@ -79,7 +79,7 @@ const verifiersOf = ({ signing, publicKeys }: Ring): readonly RingKey[] =>
 	signing.alg === "HS256" ? [signing, ...publicKeys] : publicKeys;
 
 function ringSigner(rings: Rings, now: () => number, log: Log): RingSigner {
-	const byDefault = new Set(verifiersOf(rings.main));
+	const byDefault = new Set(verifiersOf(rings.defaultRing));
 	const byKid = new Map(
 		allRings(rings)
 			.flatMap(verifiersOf)
@@ -89,7 +89,7 @@ function ringSigner(rings: Rings, now: () => number, log: Log): RingSigner {
 	return {
 		algorithms: () => [...signingBy.keys()],
 		sign: async (claims, typ, { algorithm } = {}) => {
-			const key = algorithm === undefined ? rings.main.signing : signingBy.get(algorithm);
+			const key = algorithm === undefined ? rings.defaultRing.signing : signingBy.get(algorithm);
 			if (!key) throw new TypeError("keys: no current key signs with the algorithm named");
 			// No claim is written as null (OpenID Connect Core §13.3): one with no value is left out.
 			// Read back from what is signed: NaN, Infinity, undefined in a list and a toJSON's null are null there too.
@@ -136,7 +136,7 @@ const refusingAccessTokens = (typ: string) => {
 
 export function signer(rings: Rings, now: () => number, log: Log): Omit<Keys, "keySetPath"> {
 	const { sign, verify, algorithms } = ringSigner(rings, now, log);
-	const { signing, next } = rings.main;
+	const { signing, next } = rings.defaultRing;
 	return {
 		sign: async (claims, typ, by) => {
 			refusingAccessTokens(typ);

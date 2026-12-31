@@ -79,8 +79,9 @@ const nextKey = {
 		.describe("The next key's public half, as PEM; a private PEM is taken too."),
 };
 const next = z.strictObject({
-	...nextKey,
+	kid: nextKey.kid,
 	alg: asymmetric.describe("The algorithm the next key will sign with."),
+	"public-key": nextKey["public-key"],
 });
 
 const nextTold =
@@ -112,7 +113,7 @@ const ringKeys = {
 		.record(ringName, furtherRing)
 		.prefault({})
 		.describe(
-			"Further key rings, by a name of your own, each of one algorithm, for a module whose setting names that algorithm: `alg`, never HS256, `signing` (`kid`, `private-key`), `next` (`kid`, `public-key`) and `previous` (each `kid`, `public-key`, `expires-at`). The `signing`, `next` and `previous` beside it are the default ring, used wherever none is named.",
+			"Further key rings, by a name of your own (a-z, 0-9 and -, at most 32), each of one algorithm, for a module whose setting names that algorithm: `alg`, never HS256, `signing` (`kid`, `private-key`), `next` (`kid`, `public-key`) and `previous` (each `kid`, `public-key`, `expires-at`). The `signing`, `next` and `previous` beside it are the default ring, used wherever none is named.",
 		),
 };
 

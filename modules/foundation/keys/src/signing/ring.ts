@@ -19,10 +19,13 @@ export interface Ring {
 
 /** Every ring: the default one, used where no algorithm is named, and those beside it. */
 export interface Rings {
-	readonly main: Ring;
+	readonly defaultRing: Ring;
 	readonly further: readonly Ring[];
 }
-export const allRings = ({ main, further }: Rings): readonly Ring[] => [main, ...further];
+export const allRings = ({ defaultRing, further }: Rings): readonly Ring[] => [
+	defaultRing,
+	...further,
+];
 
 /** RS256's least modulus, in bits (RFC 7518 §3.3). */
 const rsaModulusFloor = 2048;
@@ -113,9 +116,9 @@ export interface UnreadableKey {
 
 /** Returns the first key that cannot be read as one of its algorithm, or the rings. */
 export function readRings(section: Section): Rings | UnreadableKey {
-	const main = readRing(section);
-	if ("unreadable" in main) {
-		return { ...main, alg: main.unreadable.replace(/[^.]+$/, "alg") };
+	const defaultRing = readRing(section);
+	if ("unreadable" in defaultRing) {
+		return { ...defaultRing, alg: defaultRing.unreadable.replace(/[^.]+$/, "alg") };
 	}
 	const further: Ring[] = [];
 	for (const [name, { alg, signing, next, previous }] of Object.entries(section.rings)) {
@@ -129,5 +132,5 @@ export function readRings(section: Section): Rings | UnreadableKey {
 		}
 		further.push(read);
 	}
-	return { main, further };
+	return { defaultRing, further };
 }

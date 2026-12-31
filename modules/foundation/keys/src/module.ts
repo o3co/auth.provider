@@ -20,7 +20,7 @@ export default defineModule({ name: "keys", replicaSafe: true, section, takes: [
 			);
 		}
 		// The default ring's alone: a further one of such an algorithm is kept on purpose.
-		const { alg } = read.main.signing;
+		const { alg } = read.defaultRing.signing;
 		if (deprecatedForSigning(alg)) {
 			c.onStart(() => c.log.warn("keys.signing_algorithm_deprecated", { alg }));
 		}
