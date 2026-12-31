@@ -52,6 +52,8 @@ const asserted = (challengedAt: number, userVerified = true, backupEligible = fa
 	challengedAt,
 	userVerified,
 	backupEligible,
+	challenge: "c".repeat(43),
+	credentialId: "Y3JlZA",
 });
 const options = { challenge: "c".repeat(43), rpId: "rp.example", userVerification: "preferred" };
 
