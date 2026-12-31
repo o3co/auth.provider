@@ -24,8 +24,8 @@ export const acrEntries = extensionPoint<AcrEntry>("acr.entries", {
 });
 
 /**
- * What a grant's tokens can say: one amr set for each kind of token, all of it carried at once; no
- * set where its settings have it answer no acr, which is as contributing nothing.
+ * What a grant's tokens can say: one amr set for each kind of token, all of it carried at once. An
+ * empty set meets no acr, and a grant with no other is as one that contributes nothing.
  */
 export interface GrantAmr {
 	readonly grant: string;

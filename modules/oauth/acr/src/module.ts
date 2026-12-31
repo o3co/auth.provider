@@ -106,7 +106,7 @@ export default defineModule(
 			const [table, grants] = [await tableOf(c), await c.collect(grantAmr)];
 			// Boot refuses what no login or grant can meet, so with no grant's set every acr is a login's,
 			// and `logins` is not asked: a way of logging in may then read the metadata itself.
-			const known = grants.some((g) => g.sets.length > 0)
+			const known = grants.some((g) => g.sets.some((set) => set.length > 0))
 				? metBy(table, await c.get(logins), grants).byLogin
 				: Object.keys(table);
 			return { name: "acr_values_supported", value: known.length > 0 ? known : undefined };
