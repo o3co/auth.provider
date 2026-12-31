@@ -30,4 +30,4 @@ Internal module of `passkeys`: the challenges that registrations and assertions 
 - Registration challenges in the challenge store, read there where the registration challenge store holds none, and kept there where none is composed (passkeys' eraser then answers `erasable: false`); removed in 0.22, when the registration challenge store is required.
 
 ## Depends on
-- `kernel` (`Unavailable`), `webauthn` (the canonical form); the package's store interfaces
+- `kernel` (`Unavailable`), `webauthn` (the canonical form); the package's contract and store interfaces
