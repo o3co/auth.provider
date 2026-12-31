@@ -3,7 +3,7 @@
 ## Responsibilities
 - Owns the access token: its format, issuance, verification and revocation; stamps and checks `issuer`'s URL as `iss`.
 - Revokes through `token-denylist`'s denylist, over the store interface it offers and `tokens` passes on.
-- Its internal module `issuance` holds how `admits` and `issue` judge a request, and how `issue` issues over the judgment; `standing`, a token's standing time as its claim writes and reads it.
+- Its internal module `issuance` holds how `admits` and `issue` judge a request, and how `issue` issues over the judgment; `standing`, a token's standing time as its claim writes and reads it; `verification`, how a token is read back and which `tokens` never issues.
 
 ## Not here
 - The procedures that lead to issuance, authenticating the requester, and other token kinds.
@@ -25,15 +25,15 @@
 
 ## Invariants
 - A token without `typ`, with several bindings, or with a binding no kind of the composition writes is refused.
-- Signed and verified through `keys`' `accessTokenSigning` alone. A token whose `exp` comes before its `iat`, whose `iat` is over 60 s ahead of the clock (hosts' clocks differ), or with over a day between them is none `tokens` issues: refused as `shape`.
+- Signed and verified through `keys`' `accessTokenSigning` alone. A token signed there that `tokens` never issues is refused, as `verification`'s card says.
 - `act`, `amr`, `auth_time` (to the second) and `acr` are written only when the grant gives them; an empty `amr` counts as none, `auth_time` is never after `iat`, and none is written where the grant marks its authentication time unknown; an empty `acr` or an authentication time that is no number is the caller's mistake.
 - With no subject check, the section states `subject-check` `none`; with one, it does not; boot is refused otherwise. Under `none`, a revoked subject's boundary stops no access token: one lives until its expiry unless revoked another way, such as closing its session.
 - Unavailable keys, store or checks answer unavailable, never a negative verdict.
 - Added claims are the grant's statement: signed with the rest, a resource cannot tell them from the provider's, so composing a grant trusts it with its tokens' content.
-- An added claim follows `added-claims`' rules, its shape, reserved names and limits; one outside them is the grant's maker's mistake (TypeError at `issue` and `admits`, a 500 with no audit), and a token read back with one is refused as `shape`.
-- A token over 16 KiB once signed is refused, not issued (`issuance`' card), and warned as `tokens.token_too_large` with its length, the limit and the names of the claims a grant added, never a value; one read over 16 KiB is invalid. An actor chain over 16 is neither issued (TypeError) nor read.
+- An added claim follows `added-claims`' rules, its shape, reserved names and limits; one outside them is the grant's maker's mistake (TypeError at `issue` and `admits`, a 500 with no audit).
+- A token over 16 KiB once signed is refused, not issued (`issuance`' card), and warned as `tokens.token_too_large` with its length, the limit and the names of the claims a grant added, never a value. An actor chain over 16 is neither issued (TypeError) nor read.
 - An access token ends after its lifetime from its issue, capped at the expiry cap given. What `issue` answers of what is left, and its own refusals of a signed token, are `issuance`'s.
-- An access token's `iat` is the second `issue` was asked, before the policies are (`issuance`' card); its lifetime runs from there. A grant tied to no session gives its standing time instead (`o3co_standing_at`, `standing`' card), which the subject check compares; a claim of another shape is `shape`.
+- An access token's `iat` is the second `issue` was asked, before the policies are (`issuance`' card); its lifetime runs from there. A grant tied to no session gives its standing time instead (`o3co_standing_at`, `standing`' card), which the subject check compares.
 
 ## Depends on
 - `kernel`, `keys`, `issuer`, `sender-binding`, `added-claims`, `token-denylist`

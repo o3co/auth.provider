@@ -2,9 +2,9 @@ import { type AddedClaims, addedClaimsIn } from "@mod/added-claims";
 import type { AccessTokenSigning } from "@mod/keys";
 import type { SenderBindings } from "@mod/sender-binding";
 import { z } from "zod";
-import type { AccessCheck, AccessGrant, Actor } from "./contract.ts";
-import { chainWithin, issuedWithin } from "./limits.ts";
-import { standingRead } from "./standing/standing.ts";
+import type { AccessCheck, AccessGrant, Actor } from "../contract.ts";
+import { chainWithin, issuedWithin } from "../limits.ts";
+import { standingRead } from "../standing/standing.ts";
 
 /** An actor chain as an access token's `act` writes it. */
 export interface Act {
