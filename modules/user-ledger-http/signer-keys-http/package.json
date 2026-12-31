@@ -15,6 +15,7 @@
 		"@mod/keys": "workspace:*",
 		"@mod/outbound": "workspace:*",
 		"@mod/outbound-policy": "workspace:*",
+		"@mod/public-keys": "workspace:*",
 		"@mod/url-setting": "workspace:*",
 		"zod": "4.6.7"
 	},

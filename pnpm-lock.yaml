@@ -5969,6 +5969,9 @@ importers:
       '@mod/outbound-policy':
         specifier: workspace:*
         version: link:../../foundation/outbound-policy
+      '@mod/public-keys':
+        specifier: workspace:*
+        version: link:../../foundation/public-keys
       '@mod/url-setting':
         specifier: workspace:*
         version: link:../../foundation/url-setting
