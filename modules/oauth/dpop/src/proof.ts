@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { HttpRequest } from "@mod/http";
-import { isCanonicalJws, publicMembers, thumbprint } from "@mod/keys";
+import { isCanonicalJws, publicMembers, thumbprint } from "@mod/public-keys";
 import type { BindingRead, Scene } from "@mod/sender-binding";
 import { compactVerify, decodeProtectedHeader, importJWK, type JWK } from "jose";
 import { z } from "zod";

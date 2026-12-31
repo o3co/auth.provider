@@ -1643,6 +1643,9 @@ importers:
       '@mod/keys':
         specifier: workspace:*
         version: link:../../foundation/keys
+      '@mod/public-keys':
+        specifier: workspace:*
+        version: link:../../foundation/public-keys
       '@mod/rate-limit':
         specifier: workspace:*
         version: link:../../foundation/rate-limit
