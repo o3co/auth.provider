@@ -230,6 +230,24 @@ describe("DPoP proof", () => {
 		);
 	});
 
+	it("refuses a critical extension it does not know, and takes a b64 that changes nothing", async () => {
+		const made = (header: object, at: Place) =>
+			signedByHand({ alg: "EdDSA", typ: "dpop+jwt", jwk, ...header }, claimsAt(at), (input) =>
+				sign(null, input, pair.privateKey),
+			);
+		await expectRefused(
+			async (at) => ({
+				unknown: made({ crit: ["x"], x: 1 }, at),
+				empty: made({ crit: [] }, at),
+				"b64 named, not given": made({ crit: ["b64"] }, at),
+			}),
+			"signature does not verify",
+		);
+		for (const header of [{ b64: true }, { b64: true, crit: ["b64"] }]) {
+			expect((await check(made(header, endpoint))).kind, JSON.stringify(header)).toBe("proved");
+		}
+	});
+
 	describe("claims", () => {
 		it("needs a JSON payload", async () => {
 			const noJson = signedByHand({ alg: "EdDSA", typ: "dpop+jwt", jwk }, "{not json", (input) =>

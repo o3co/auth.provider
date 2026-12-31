@@ -18,4 +18,4 @@ Internal module of `keys`: the provider's own key ring, read at boot, signing an
 - Claims holding a null, at any depth, are never signed: the refusal, and the error `keys.null_claims` logged with it, name their key paths, never their values.
 
 ## Depends on
-- None (`keys`' contract)
+- `public-keys` (a JWS's one form, and verifying under a public key); `keys`' contract
