@@ -7,10 +7,10 @@ Internal module of `jwt-bearer`: the grant itself, once boot has checked what it
 - Identifies the client of a request naming none, where an entry has a `client`.
 
 ## Not here
-- The boot checks and the refusals they make: the package's (`module.ts`). Reading the issuers and their keys (`issuers`), an assertion's signature and claims (`assertion`), an ID-JAG's rules (`id-jag`), a delegate's answer (`delegated`), an entry's conditions (`conditions`), how long a spent `jti` is kept (`policy`).
+- The boot checks and the refusals they make: the package's (`module.ts`). Reading the issuers and their keys (`issuers`), an assertion's signature and claims (`assertion`), an ID-JAG's rules (`id-jag`), a delegate's answer (`delegated`), an entry's conditions (`conditions`), which types are proofs (`proofs`), how long a spent `jti` is kept (`policy`).
 
 ## Offers
-- `grantingWith` (the issuer, the entries, the trusted issuers, their ledgers, the delegates, the store of spent assertions, the revocation boundaries, the clock skew, the linked subjects' resolver if one, the clock, the log) → the grant, its type left to the package.
+- `grantingWith` (the issuer, the entries, the trusted issuers, their ledgers, the delegates, what tells a proof, the store of spent assertions, the revocation boundaries, the clock skew, the linked subjects' resolver if one, the clock, the log) → the grant, its type left to the package.
 
 ## Invariants
 - What an assertion becomes, and each refusal on the way: the package's card.

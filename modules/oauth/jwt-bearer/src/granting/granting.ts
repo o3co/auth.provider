@@ -23,6 +23,7 @@ import {
 } from "../id-jag/id-jag.ts";
 import { type IssuerEntry, linkedOf, selfIssuedOf } from "../issuers/issuers.ts";
 import { ceilingsOf, keepUntilOf } from "../policy/policy.ts";
+import type { NamesProof } from "../proofs/types.ts";
 import type { Signers } from "../signers.ts";
 import { spentAt } from "../spend.ts";
 
@@ -33,6 +34,7 @@ export interface GrantingParts {
 	readonly trusted: ReadonlyMap<string, Signers>;
 	readonly ledgers: ReadonlyMap<string, JtiLedger>;
 	readonly delegates: ReadonlyMap<string, DelegatedAssertions>;
+	readonly namesProof: NamesProof;
 	readonly spent: SpentAssertions;
 	readonly boundaries: Revocations;
 	readonly skewMs: number;
@@ -67,10 +69,11 @@ export function grantingWith(p: GrantingParts): Omit<Grant, "grantType"> {
 	const refusedGrant = (description: string) =>
 		({ kind: "error", error: "invalid_grant", description }) as const;
 	/**
-	 * Sorted by type before every way an assertion goes, delegated or named or none, before anything
-	 * is verified: an ID-JAG, which no entry yet takes, is refused as an unknown signer is.
+	 * Sorted by type before every way an assertion goes and before anything is verified: another
+	 * module's proof, and an ID-JAG no entry takes, are refused as an unknown signer is.
 	 */
 	const sortedOut = (assertion: string) => {
+		if (p.namesProof(assertion)) return refusedGrant("untrusted signer");
 		const takesProfile = entries.get(sentIssuerOf(assertion) ?? "")?.profile === "id-jag";
 		return namesIdJag(assertion) === takesProfile ? undefined : refusedGrant("untrusted signer");
 	};
