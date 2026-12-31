@@ -24,7 +24,7 @@ type Choice =
 	  }
 	| { readonly kind: "refused"; readonly setting: string; readonly reason: string };
 
-const refused = (setting: keyof AlgorithmSettings, reason: string): Choice => ({
+const refused = (setting: string, reason: string): Choice => ({
 	kind: "refused",
 	setting,
 	reason,
@@ -50,11 +50,11 @@ export function chosenBy(
 					alsoAccepted: [],
 				};
 	}
-	const current = signing.algorithms();
-	if (!current.includes(alg)) {
+	// The reasons name settings alone: a refusal holds no configuration value.
+	if (!signing.algorithms().includes(alg)) {
 		return refused(
 			"access-token-alg",
-			`no current key signs with it: the rings of keys sign with ${current.join(", ")}`,
+			"neither keys.signing nor the signing key of any of keys.rings has this algorithm",
 		);
 	}
 	const named = [alg, ...also.map((entry) => entry.alg)];
@@ -63,11 +63,11 @@ export function chosenBy(
 	}
 	// Past its time or not, so whether boot is refused never hangs on the clock.
 	const written = signing.writtenAlgorithms();
-	const unwritten = named.filter((name) => !written.includes(name));
-	if (unwritten.length > 0) {
+	const unwritten = also.findIndex((entry) => !written.includes(entry.alg));
+	if (unwritten !== -1) {
 		return refused(
-			"access-token-also-accepted",
-			`no key in keys has ${unwritten.join(", ")}: remove the entry with the key`,
+			`access-token-also-accepted.${unwritten}.alg`,
+			"no key written in keys has this algorithm: remove the entry where its key is gone",
 		);
 	}
 	const inForce = () => also.filter((entry) => now() < Date.parse(entry["expires-at"]));

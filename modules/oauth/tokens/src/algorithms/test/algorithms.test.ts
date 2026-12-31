@@ -124,7 +124,7 @@ describe("the algorithms of access tokens", () => {
 				{ signing: keys.signing, ...more },
 			);
 			expect(refusal?.where).toBe("tokens.access-token-alg");
-			expect(refusal?.reason).toContain("RS256");
+			expect(refusal?.reason).not.toMatch(/ES384|RS256/);
 		}
 	});
 
@@ -134,9 +134,9 @@ describe("the algorithms of access tokens", () => {
 			"access-token-also-accepted": [{ alg, "expires-at": at }],
 		});
 		for (const at of [until, "2020-01-01T00:00:00Z"]) {
-			expect((await refusalOf(also("ML-DSA-87", at)))?.where).toBe(
-				"tokens.access-token-also-accepted",
-			);
+			const refusal = await refusalOf(also("ML-DSA-87", at));
+			expect(refusal?.where).toBe("tokens.access-token-also-accepted.0.alg");
+			expect(refusal?.reason).not.toContain("ML-DSA");
 		}
 		const previous = [
 			{ kid: "p", alg: "ES384", "public-key": p384, "expires-at": "2020-01-01T00:00:00Z" },
