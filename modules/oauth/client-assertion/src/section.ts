@@ -26,6 +26,6 @@ export const section = z.strictObject({
 		.prefault(["RS256", "ES256", "ES384", "ES512", "EdDSA"])
 		.transform((named) => [...new Set(named)])
 		.describe(
-			"The algorithms a client's assertion may be signed with: asymmetric ones only, by default one for each kind of key.",
+			"The algorithms a client's assertion may be signed with: asymmetric ones only, by default one for each kind of key but ML-DSA's, which are named to be taken.",
 		),
 });

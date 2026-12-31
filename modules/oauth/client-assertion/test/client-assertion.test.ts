@@ -897,6 +897,29 @@ describe("private_key_jwt", () => {
 		expect(await tried(none.c)).toBe("bad_credentials");
 	});
 
+	it("takes a client's ML-DSA key where the operator names its algorithm, and warns of one unread", async () => {
+		const pq = generateKeyPairSync("ml-dsa-65");
+		const keys = [jwk(pq.publicKey, { kid: "pq" })];
+		const header = { alg: "ML-DSA-65", kid: "pq" };
+		const named = await boot({ keys, settings: { algorithms: ["ES256", "ML-DSA-65"] } });
+		expect(named.c.signingAlgorithms()).toEqual(["ES256", "ML-DSA-65"]);
+		expect(await tried(named.c, {}, {}, pq.privateKey, header)).toBe("app");
+		const from = recorded.lines().length;
+		const unnamed = await boot({ keys });
+		await unnamed.app.start();
+		await unnamed.app.stop();
+		expect(
+			recorded
+				.lines()
+				.slice(from)
+				.some((line) => line.event === "client-assertion.key_unread"),
+		).toBe(true);
+		expect(await tried(unnamed.c, {}, {}, pq.privateKey, header)).toBe("bad_credentials");
+		expect(
+			await boot({ keys: [jwk(pq.privateKey, { kid: "pq" })] }).catch((error) => error),
+		).toBeInstanceOf(BootRefused);
+	});
+
 	it("takes only public keys for verifying signatures", async () => {
 		const notForSigning: Record<string, Jwk> = {
 			"a private key": jwk(ec.privateKey),
