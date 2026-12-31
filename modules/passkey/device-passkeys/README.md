@@ -20,6 +20,7 @@
 ## Invariants
 - `hwk` here says that one request held a proof by a key the ledger says is in hardware, and an assertion by a passkey registered on that device, whose authenticator said it verified the user. It says nothing of how the passkey itself is kept, nor that the two were in one place: an assertion carried from another device while the device's key signs is device-bound too.
 - A login with no `device_proof` is as if this module were not composed; one with a proof that does not hold is refused, never taken without it.
+- A proof is for the client it names, whatever `client` its issuer's entry has at `jwt-bearer`.
 - A device is one signer of one issuer, named by the digest `proof` makes. Another module's registrations, and a device's under another issuer, are never its own.
 - With `hwk-requires-user-verification = false`, a passkey used without user verification counts too, and every start warns `device-passkeys.user_verification_not_required`.
 - Boot is refused, with every reason at once, on each issuer whose signers cannot prove, where no binding composed proves a key (`dpop` does), and on two modules at `secondFactorHolding`, naming them.
