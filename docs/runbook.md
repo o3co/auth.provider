@@ -7,6 +7,7 @@ How to run auth-provider 0.19: Redis, rotating keys, upgrading, and what to watc
 - [Before you deploy](#before-you-deploy)
 - [Redis](#redis)
 - [Rotating the signing key](#rotating-the-signing-key)
+- [Moving off P-256 and Ed25519](#moving-off-p-256-and-ed25519)
 - [Rotating the sealing key](#rotating-the-sealing-key)
 - [Upgrading](#upgrading)
 - [Revoking a user from the ledger](#revoking-a-user-from-the-ledger)
@@ -136,6 +137,33 @@ Tokens name the key that signed them (`kid`). An instance verifies a token by th
 An HS256 secret is not published and has no `previous` or `next` form: changing it refuses every token signed with the old secret at once. Where policy-verifier checks the same tokens with the same secret, set `keys.signing.secret-encoding = utf8`: the verifier takes the text's own bytes.
 
 None of these steps needs a new image. Keep the ring in a HOCON file of its own, outside the image (a mounted secret, say), and name it first in `APP_CONFIG`, which lists files comma-separated with the first winning: `APP_CONFIG=/run/secrets/keys.conf,config/application.conf`. An array is replaced from one file to the next, never added to, so that file holds the whole `keys.previous` list, and `seal.previous` too where it holds the sealing ring. A single value can also come from the environment where the file writes `${VAR}`, as `public-key = ${NEXT_PUBLIC_KEY}`; a PEM spans several lines, so its variable must carry them, which an env file read one line per variable does not.
+
+## Moving off P-256 and Ed25519
+
+`ES256` (P-256) and `EdDSA` (Ed25519) are being withdrawn from signing: NIST has no new signature made with a curve under 384 bits after 2027. While `keys.signing` is of one, each start warns `keys.signing_algorithm_deprecated`.
+
+Choose what to move to:
+
+- **`RS256`, or `ES384`**, where your resource servers and relying parties verify nothing newer. Neither withstands a quantum computer; both are deprecated after 2028.
+- **`ML-DSA-65`** (RFC 9964), post-quantum, where they verify it. Its tokens are long: about 5 KB. Check the header limits of every proxy and server they pass first. Prefer `ML-DSA-44` for DPoP proofs, as a proof carries its key too.
+
+Where everyone who verifies your tokens takes the new algorithm at once, [rotate the signing key](#rotating-the-signing-key) and you are done. Otherwise move access tokens and ID tokens each on their own, with a second key ring. Do each step on every instance before the next.
+
+**Access tokens:**
+
+1. Add the ring as `keys.rings.<name>`, with its `alg` and a `signing` key. Nothing signs with it yet. Wait `keys.jwks-cache`, so that every verifier holds its key.
+2. Write `tokens.access-token-alg` as the algorithm in use now, and the new one in `tokens.access-token-also-accepted`, with an `expires-at` after the move. From here a `keys.previous` key of any third algorithm no longer verifies access tokens, so do this once none is needed.
+3. Swap the two: the new algorithm in `access-token-alg`, the old one in `access-token-also-accepted` until one access token lifetime after the last instance restarted.
+4. Once that time has passed, remove the old entry. Until each entry's time, every start warns `tokens.access_token_also_accepted`.
+
+**ID tokens:**
+
+1. With the ring in place and its key in every verifier's cache, write `oidc.id-token-algorithms` with both algorithms. `oidc.id-token-alg` stays. The metadata now lists both.
+2. Move each client by its `id-token-alg`, or have the relying party name the new one in `id_token_signed_response_alg` of its metadata document. Its logout tokens follow.
+3. Then set `oidc.id-token-alg` to the new algorithm, for clients that name none.
+4. Take the old algorithm out of the list once `rp-logout.hint-max-age` (a day by default) has passed since its last ID token: a hint under it is refused from then on.
+
+**In the end**, move the new key from its ring to `keys.signing` in one change, as no two rings may sign with one algorithm, and the old key to `keys.previous` until its last token ends: the provider signs its own logout confirmations with the default ring. While instances differ during that exchange, a confirmation begun on one may be refused on another; it lives `rp-logout.confirm-within`, five minutes by default. Remove a ring together with every setting that names its algorithm: boot is refused on one no key has.
 
 ## Rotating the sealing key
 
