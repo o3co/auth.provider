@@ -46,6 +46,7 @@ What each module contains is described by that module's contract card (each modu
 | What a module's check of a URL says, such as an outbound refusal | vocabulary | the module that checks |
 | Received values: a name's single value, and the names repeated | vocabulary | http |
 | Signing, verification, publishing public keys | contract | keys |
+| Reading another party's public key (PEM, JWK), the algorithms it may verify under, and its thumbprint | contract | public-keys |
 | Sending outbound HTTP requests, and the operator's section `outbound` | contract / setting | outbound |
 | Checking the revocation of an outbound request's TLS peer certificate by CRL, the hosts its CRLs are fetched from, and how many are kept how long (`outbound.revocation`) | contract / setting | outbound |
 | Where outbound requests may go: the destination policy and its boot questions | contract / setting | outbound-policy |
