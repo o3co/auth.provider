@@ -296,18 +296,13 @@ describe("a signer's proof", () => {
 		expect(await s.verify(await proof(), { holds: () => false })).toEqual(untrusted);
 	});
 
-	it("is bound to its entry's client where the caller names one, and to none where it does not", async () => {
+	it("proves for an entry with a client as for any other, bound to none", async () => {
 		const s = await serve({ entry: { client: "agents" } });
-		expect(await s.verify(await proof(), { client: "agents" })).toMatchObject({ kind: "proved" });
-		expect(await s.verify(await proof(), { client: "app" })).toEqual({
-			kind: "invalid",
-			reason: "assertion is for another client",
-		});
-		expect(await s.verify(await proof())).toMatchObject({ kind: "proved" });
-		// A client one entry names takes no other's.
-		const other = await proof({ iss: phones });
-		expect(await s.verify(other, { client: "agents", entries: [phones] })).toMatchObject({
-			reason: "assertion is for another client",
+		expect(s.proofs.proving(devices)).toEqual({ kind: "proving" });
+		const named = await proof({ client_id: "app" });
+		expect(await s.verify(named)).toMatchObject({
+			kind: "proved",
+			claims: { client_id: "app" },
 		});
 	});
 
