@@ -1,0 +1,23 @@
+{
+	"name": "@mod/device-passkeys-mfa",
+	"private": true,
+	"license": "Apache-2.0",
+	"type": "module",
+	"kind": "feature",
+	"optIn": true,
+	"joins": [
+		"@mod/device-passkeys",
+		"@mod/mfa"
+	],
+	"exports": {
+		"./module": "./src/module.ts"
+	},
+	"dependencies": {
+		"@mod/device-passkeys": "workspace:*",
+		"@mod/kernel": "workspace:*",
+		"@mod/mfa-reading": "workspace:*"
+	},
+	"devDependencies": {
+		"vitest": "5.0.5"
+	}
+}
