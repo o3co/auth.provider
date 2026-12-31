@@ -88,10 +88,16 @@ describe("reading public keys", () => {
 		}
 	});
 
-	it("lets no AKP key verify under an algorithm a caller can name yet", () => {
+	it("lets an AKP key verify under the ML-DSA set its pub is of alone, its alg named or not", () => {
 		for (const { jwk } of examples) {
-			expect(verifiesUnder(jwk)).toBe(false);
-			expect(isVerifyAlgorithm(jwk.alg)).toBe(false);
+			const { alg: _alg, ...unnamed } = jwk;
+			expect(verifiesUnder(jwk)).toBe(true);
+			expect(isVerifyAlgorithm(jwk.alg)).toBe(true);
+			for (const given of [jwk, unnamed]) {
+				expect(verifyAlgorithms.filter((alg) => verifiesUnder(given, alg))).toEqual([jwk.alg]);
+			}
+			expect(verifiesUnder({ ...jwk, alg: "ES256" }, jwk.alg)).toBe(false);
+			expect(verifiesUnder({ ...jwk, pub: 7 }, jwk.alg)).toBe(false);
 		}
 	});
 
@@ -133,6 +139,9 @@ describe("whether a key may verify", () => {
 				"ES256",
 				"ES384",
 				"ES512",
+				"ML-DSA-44",
+				"ML-DSA-65",
+				"ML-DSA-87",
 				"PS256",
 				"PS384",
 				"PS512",

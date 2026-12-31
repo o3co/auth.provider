@@ -98,7 +98,7 @@ export const settingsOf = (asymmetric: readonly Algorithm[], refusals: OutboundR
 				.refine((scopes) => scopes.includes("openid"), "scopes must hold openid")
 				.describe("The scopes asked of the IdP at a login, `openid` among them."),
 			algorithms: algorithmsSetting(asymmetric, ["RS256", "ES256", "EdDSA"]).describe(
-				"The algorithms an id_token may be signed with: asymmetric ones only, by default one for each kind of key. Two for one kind (RS256 and PS256) leave a key of the IdP's set naming no alg unused.",
+				"The algorithms an id_token may be signed with: asymmetric ones only, by default one for each kind of key but ML-DSA's. Two for one kind (RS256 and PS256) leave a key of the IdP's set naming no alg unused.",
 			),
 			"endpoint-hosts": hostList.describe(
 				"Hosts besides the issuer's its endpoints may be on, as host-entries reads a host list.",

@@ -2,7 +2,7 @@ import { createHash, generateKeyPairSync, type KeyObject, sign } from "node:cryp
 import type { HttpRequest } from "@mod/http";
 import { testRequest } from "@mod/http/testing";
 import type { Scene } from "@mod/sender-binding";
-import { exportJWK, SignJWT } from "jose";
+import { calculateJwkThumbprint, exportJWK, type JWK, SignJWT } from "jose";
 import { describe, expect, it } from "vitest";
 import { type ProofRules, readProof } from "../src/proof.ts";
 
@@ -227,6 +227,43 @@ describe("DPoP proof", () => {
 			}),
 			"signature does not verify",
 			{ algorithms: [...rules.algorithms, "RS256"] },
+		);
+	});
+
+	it("takes a proof by an ML-DSA key where the rules allow it, named by the key's thumbprint", async () => {
+		const pq = generateKeyPairSync("ml-dsa-44");
+		const key = pq.publicKey.export({ format: "jwk" });
+		const allowed = { ...rules, algorithms: [...rules.algorithms, "ML-DSA-44", "ML-DSA-65"] };
+		const made = (header: object, at: Place) =>
+			signedByHand(
+				{ alg: "ML-DSA-44", typ: "dpop+jwt", jwk: key, ...header },
+				claimsAt(at),
+				(input) => sign(null, input, pq.privateKey),
+			);
+		expect(
+			await readProof(request(made({}, endpoint), endpoint), endpoint.scene, allowed, now),
+		).toEqual({ kind: "proved", jkt: await calculateJwkThumbprint(key as JWK), jti: "j1" });
+		const { alg: _alg, ...unnamed } = key as Record<string, unknown>;
+		const secret = pq.privateKey.export({ format: "jwk" });
+		await expectRefused(async (at) => ({ unlisted: made({}, at) }), "alg not allowed");
+		await expectRefused(
+			async (at) => ({
+				"no alg in the key": made({ jwk: unnamed }, at),
+				"a private key": made({ jwk: secret }, at),
+			}),
+			"jwk must be a public key",
+			allowed,
+		);
+		await expectRefused(
+			async (at) => ({
+				"a header alg not the key's": made({ alg: "ML-DSA-65" }, at),
+				"a key's alg not its pub's": made(
+					{ alg: "ML-DSA-65", jwk: { ...key, alg: "ML-DSA-65" } },
+					at,
+				),
+			}),
+			"signature does not verify",
+			allowed,
 		);
 	});
 

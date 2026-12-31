@@ -6,6 +6,11 @@ import { mlDsa } from "./ml-dsa.ts";
 export type Jwk = Readonly<Record<string, unknown>>;
 
 const rsa = (jwk: Jwk) => jwk.kty === "RSA";
+/** An AKP key whose `pub` is as long as the ML-DSA set's keys are, whatever `alg` it names. */
+const ofSet = (set: unknown) => (jwk: Jwk) =>
+	jwk.kty === "AKP" &&
+	typeof jwk.pub === "string" &&
+	Buffer.from(jwk.pub, "base64url").length === mlDsa.get(set)?.publicBytes;
 /** The kind of key each asymmetric algorithm verifies with. */
 const fits = {
 	RS256: rsa,
@@ -18,6 +23,9 @@ const fits = {
 	ES384: (jwk: Jwk) => jwk.kty === "EC" && jwk.crv === "P-384",
 	ES512: (jwk: Jwk) => jwk.kty === "EC" && jwk.crv === "P-521",
 	EdDSA: (jwk: Jwk) => jwk.kty === "OKP" && (jwk.crv === "Ed25519" || jwk.crv === "Ed448"),
+	"ML-DSA-44": ofSet("ML-DSA-44"),
+	"ML-DSA-65": ofSet("ML-DSA-65"),
+	"ML-DSA-87": ofSet("ML-DSA-87"),
 } as const;
 
 /** An asymmetric algorithm a public key may verify under. */
@@ -50,10 +58,7 @@ const inOneForm = (jwk: Jwk) =>
 const privateMembers = ["d", "p", "q", "dp", "dq", "qi", "k", "oth", "priv"];
 
 /** Whether an AKP key names, as RFC 9964 asks, the ML-DSA set its `pub` is of; any other key does. */
-const namesItsSet = (jwk: Jwk) =>
-	jwk.kty !== "AKP" ||
-	(typeof jwk.pub === "string" &&
-		Buffer.from(jwk.pub, "base64url").length === mlDsa.get(jwk.alg)?.publicBytes);
+const namesItsSet = (jwk: Jwk) => jwk.kty !== "AKP" || ofSet(jwk.alg)(jwk);
 
 /** A JWK the platform reads as a public key, kept as given; none with a private member, a `kid` that is no string, a key member not in its one form, or an AKP key not of the `alg` it names. */
 export function publicJwk(jwk: Jwk): { readonly jwk: Jwk; readonly key: KeyObject } | undefined {

@@ -298,7 +298,7 @@ it("takes outbound's credential policy only with a credential, its takes naming 
 describe("signer-keys-http under jwt-bearer", () => {
 	const issuer = "https://as.example";
 	const grantType = "urn:ietf:params:oauth:grant-type:jwt-bearer";
-	async function serve() {
+	async function serve(entry: Record<string, unknown> = {}) {
 		const location = defineModule(
 			{ name: "token-endpoint-location", replicaSafe: true, takes: [] },
 			(m) => [m.provide(tokenEndpointLocation).by(() => ({ url: `${issuer}/oauth/token` }))],
@@ -338,7 +338,7 @@ describe("signer-keys-http under jwt-bearer", () => {
 						}),
 					}),
 				]),
-				"jwt-bearer": { issuers: [{ issuer: fixedIss, subject: "as-is" }] },
+				"jwt-bearer": { issuers: [{ issuer: fixedIss, subject: "as-is", ...entry }] },
 				"signer-keys-http": settings(),
 			},
 			runtime: quietRuntime(),
@@ -346,11 +346,27 @@ describe("signer-keys-http under jwt-bearer", () => {
 		return (assertion: string) =>
 			app.get(grantCalls).call(grantType, "app", { grant_type: grantType, assertion });
 	}
-	const assertion = (sub: string) =>
+	const assertion = (sub: string, alg = "EdDSA", key = device.privateKey) =>
 		new SignJWT({ jti: `j-${Math.random()}`, iss: fixedIss, sub, aud: issuer })
-			.setProtectedHeader({ alg: "EdDSA" })
+			.setProtectedHeader({ alg })
 			.setExpirationTime("2m")
-			.sign(device.privateKey);
+			.sign(key);
+
+	it("issues for an ML-DSA key of the ledger's where its answer and the issuer's entry both name the algorithm", async () => {
+		const pq = generateKeyPairSync("ml-dsa-65");
+		const answered = (more: object) => () => ({
+			status: 200,
+			json: { keys: [pq.publicKey.export({ format: "jwk" })], ...more },
+		});
+		const signed = () => assertion("dev-1", "ML-DSA-65", pq.privateKey);
+		const named = await serve({ algorithms: ["EdDSA", "ML-DSA-65"] });
+		script = answered({ algorithms: ["ML-DSA-65"] });
+		expect((await named(await signed())).kind).toBe("issued");
+		script = answered({});
+		expect((await named(await signed())).kind).toBe("error");
+		script = answered({ algorithms: ["ML-DSA-65"] });
+		expect((await (await serve())(await signed())).kind).toBe("error");
+	});
 
 	it("issues for an assertion the ledger's key for its subject verifies, and refuses it once the device is revoked", async () => {
 		const grant = await serve();

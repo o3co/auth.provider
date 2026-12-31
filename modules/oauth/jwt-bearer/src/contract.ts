@@ -4,7 +4,7 @@ import { type VerifyAlgorithm, verifyAlgorithms } from "@mod/public-keys";
 /** A signing algorithm: an asymmetric one `keys` verifies. */
 export type SignerAlgorithm = VerifyAlgorithm;
 
-/** The signing algorithms the grant takes by default, one for each kind of key. */
+/** The signing algorithms the grant takes by default, one for each kind of key but ML-DSA's. */
 export const algorithms = ["EdDSA", "ES256", "RS256"] as const satisfies readonly SignerAlgorithm[];
 
 /** Every signing algorithm there is to take: the asymmetric ones `keys` verifies. */
