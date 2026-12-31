@@ -159,6 +159,7 @@ Settings that name where it reaches:
 | `keys.next.public-key` | `@mod/keys` | the next signing key, which may be given as its private PEM |
 | `keys.previous` | `@mod/keys` | a previous signing key, which may be given as its private PEM |
 | `keys.previous.<i>.public-key` | `@mod/keys` | a previous signing key, which may be given as its private PEM |
+| `keys.rings` | `@mod/keys` | the signing keys of the further key rings |
 | `keys.signing.private-key` | `@mod/keys` | by its name |
 | `keys.signing.secret` | `@mod/keys` | by its name |
 | `mail-smtp.password` | `@mod/mail-smtp` | by its name |
