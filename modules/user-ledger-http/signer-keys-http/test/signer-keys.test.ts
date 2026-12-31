@@ -187,6 +187,19 @@ describe("signer-keys-http", () => {
 		expect(JSON.stringify(logged.lines())).not.toContain("secret");
 	});
 
+	it("says the keys are in hardware only where the answer's storage says so in its one word", async () => {
+		const { keys, logged } = await open();
+		const answered = async (more: Record<string, unknown>) => {
+			script = () => ({ status: 200, json: { keys: [deviceJwk], ...more } });
+			return keys.keysOf({ subject: "dev-1" });
+		};
+		expect(await answered({ storage: "hardware" })).toMatchObject({ hardware: true });
+		for (const storage of [undefined, "software", "Hardware", "hardware ", ""]) {
+			expect(await answered({ storage }), storage).not.toHaveProperty("hardware");
+		}
+		expect(logged.lines()).toEqual([]);
+	});
+
 	it("answers none to a 404, a 410, or a 200 that names no key, unlogged", async () => {
 		const { keys, logged } = await open();
 		expect(await keys.keysOf({ subject: "dev-nobody" })).toEqual({ kind: "none" });
@@ -206,6 +219,8 @@ describe("signer-keys-http", () => {
 			{ status: 302, headers: { location: `http://${pair}/ledger/elsewhere` } },
 			{ status: 200, json: { keys: [{ ...deviceJwk, d: "secret-1" }] } },
 			{ status: 200, json: { keys: [deviceJwk], algorithms: ["HS256"] } },
+			{ status: 200, json: { keys: [deviceJwk], storage: true } },
+			{ status: 200, json: { keys: [deviceJwk], storage: null } },
 			{ status: 200, json: ["secret-2"] },
 			{ status: 200, text: "secret-3" },
 		];

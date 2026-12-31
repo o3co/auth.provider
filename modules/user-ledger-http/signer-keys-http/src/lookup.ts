@@ -24,6 +24,7 @@ const answerShape = z.object({
 		.array(z.enum(takenAlgorithms as [SignerAlgorithm, ...SignerAlgorithm[]]))
 		.min(1)
 		.optional(),
+	storage: z.string().optional(),
 });
 
 /** The signer keys of one issuer, asked of the ledger on every assertion, never kept. */
@@ -63,6 +64,8 @@ export function keysAt(parts: LookupParts): SignerKeys {
 				kind: "keys",
 				keys,
 				algorithms: parsed.data.algorithms ?? [...algorithms],
+				// Any other word, or none, tells nothing of how they are kept.
+				...(parsed.data.storage === "hardware" ? { hardware: true } : {}),
 			});
 		},
 	};
