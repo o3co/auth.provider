@@ -47,6 +47,7 @@ import {
 	linkedSubjects,
 	type SignerKeys,
 	signerKeys,
+	signerProofTypes,
 	spentAssertions,
 } from "../src/contract.ts";
 import jwtBearer from "../src/module.ts";
@@ -661,6 +662,55 @@ describe("jwt-bearer", () => {
 		expect(await error(" at+jwt ;q=1")).toBe("invalid_grant");
 		expect(await error("JWT")).toBe("issued");
 		expect(await error()).toBe("issued");
+	});
+
+	const proofsOf = (...typs: string[]) =>
+		typs.map((typ, i) =>
+			defineModule({ name: `proofs-${i}`, replicaSafe: true, takes: [] }, (m) => [
+				m.contribute(signerProofTypes).by(() => ({ typ })),
+			]),
+		);
+	const provedBy = (...typs: string[]) =>
+		serve(undefined, issuer, undefined, undefined, undefined, proofsOf(...typs));
+
+	it("refuses as an unknown signer's a proof another module takes, by its declared typ however written, its jti left unused", async () => {
+		const s = await provedBy("Application/Device-Proof+JWT");
+		const sent = async (typ?: string) =>
+			s.grant(
+				await assertion({ ...base, jti: "j-proof" }, upstream.privateKey, typ ? { typ } : {}),
+			);
+		const unknown = await s.grant(await assertion(base, stranger.privateKey));
+		expect(errorOf(unknown)).toBe("invalid_grant");
+		for (const typ of [
+			"device-proof+jwt",
+			"application/device-proof+jwt",
+			" DEVICE-PROOF+JWT ; q=1",
+		]) {
+			expect(await sent(typ), typ).toEqual(unknown);
+		}
+		// Of another type or none, the same claims are an assertion as ever.
+		expect(errorOf(await sent("other+jwt"))).toBe("issued");
+	});
+
+	it("takes an assertion of any type no module declares, as where none declares one", async () => {
+		const s = await serve();
+		const typed = await assertion(base, upstream.privateKey, { typ: "device-proof+jwt" });
+		expect(errorOf(await s.grant(typed))).toBe("issued");
+	});
+
+	it("refuses to start with a declared type that is an assertion's, an access token's or an ID-JAG's, or is empty", async () => {
+		for (const typ of ["JWT", "application/jwt", "at+jwt", "oauth-id-jag+jwt", "", " ;q=1"]) {
+			await expect(provedBy(typ), typ).rejects.toMatchObject({
+				refusals: [
+					{
+						where: "jwt-bearer",
+						reason: `a proof's type that is empty or another JWT's: ${JSON.stringify(typ)}`,
+					},
+				],
+			});
+		}
+		// One type is one module's, however each writes it.
+		await expect(provedBy("proof+jwt", "application/PROOF+jwt")).rejects.toThrow(BootRefused);
 	});
 
 	it("refuses, rather than throws on, an assertion whose signed payload is no JSON [rfc7523-3-x]", async () => {

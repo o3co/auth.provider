@@ -1,3 +1,4 @@
+import { typOf } from "@mod/external-jwt";
 import { contract, extensionPoint } from "@mod/kernel";
 import { type VerifyAlgorithm, verifyAlgorithms } from "@mod/public-keys";
 
@@ -44,6 +45,19 @@ export interface SignerKeys {
 export const signerKeys = extensionPoint<SignerKeys>("jwt-bearer.signer-keys", {
 	multiplicity: "keyed",
 	keyOf: (keys) => keys.issuer,
+});
+
+/**
+ * The type of the JWTs a module takes from a trusted issuer's signers as its own proofs, by their
+ * header's `typ`. The grant takes none of that type as an assertion, so no such proof is ever worth a token.
+ */
+export interface SignerProofType {
+	readonly typ: string;
+}
+
+export const signerProofTypes = extensionPoint<SignerProofType>("jwt-bearer.signer-proof-types", {
+	multiplicity: "keyed",
+	keyOf: ({ typ }) => typOf({ typ }) ?? "",
 });
 
 /** The subject a linked issuer's verified signer stands for, by the IdP name its signers are known by. */

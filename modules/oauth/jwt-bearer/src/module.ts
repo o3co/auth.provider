@@ -23,6 +23,7 @@ import {
 	widestSkewSeconds,
 } from "./issuers/issuers.ts";
 import { verifierPolicy } from "./policy/policy.ts";
+import { proofTypesIn, proofTypesTakes } from "./proofs/types.ts";
 
 /** The grant type it serves (RFC 7523). */
 export const jwtBearerGrantType = "urn:ietf:params:oauth:grant-type:jwt-bearer";
@@ -56,6 +57,7 @@ const takes = [
 	linkedSubjects,
 	...issuersTakes,
 	...delegatedTakes,
+	...proofTypesTakes,
 ];
 
 /** Whether an entry takes the ID-JAG profile, whose DPoP proofs sender binding must read. */
@@ -110,8 +112,12 @@ export default defineModule(
 			}
 			const trust = await issuersIn(c, c.section, policyOf, jwtBearerGrantType);
 			const delegation = await delegatedIn(c, c.section.issuers, c.section["delegated-issuers"]);
-			const refused = [trust, delegation].flatMap((t) => (t.kind === "refused" ? t.refusals : []));
-			if (trust.kind === "refused" || delegation.kind === "refused") return c.refuseAll(refused);
+			const proofs = await proofTypesIn(c);
+			const refused = [trust, delegation, proofs].flatMap((t) =>
+				t.kind === "refused" ? t.refusals : [],
+			);
+			if (trust.kind === "refused" || delegation.kind === "refused" || proofs.kind === "refused")
+				return c.refuseAll(refused);
 			// Told at boot by client: each lets a leaked delegated assertion be used once, before its owner.
 			// Only a public client is read for it, and only a delegated issuer's assertion takes it.
 			if (c.section["delegated-issuers"].length > 0) {
@@ -140,6 +146,7 @@ export default defineModule(
 					trusted: trust.trusted,
 					ledgers: trust.ledgers,
 					delegates: delegation.by,
+					namesProof: proofs.names,
 					spent,
 					boundaries,
 					skewMs,
