@@ -1803,12 +1803,12 @@ importers:
       '@mod/kernel':
         specifier: workspace:*
         version: link:../../foundation/kernel
-      '@mod/keys':
-        specifier: workspace:*
-        version: link:../../foundation/keys
       '@mod/outbound':
         specifier: workspace:*
         version: link:../../foundation/outbound
+      '@mod/public-keys':
+        specifier: workspace:*
+        version: link:../../foundation/public-keys
       '@mod/resource-indicators':
         specifier: workspace:*
         version: link:../resource-indicators
