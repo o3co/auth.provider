@@ -32,7 +32,7 @@ export type EvidenceVerdict =
 export interface PasskeyEvidence {
 	/** The member it reads: none the grant reads itself, which refuses boot, nor one the token endpoint reads. */
 	readonly member: string;
-	/** Every amr value it may add, beside `pop`. */
+	/** Every amr value it may add, beside `pop`: one answer can add them all. */
 	readonly adds: readonly string[];
 	/**
 	 * Asked only where the request has the member, with it as sent, and only once the assertion, the

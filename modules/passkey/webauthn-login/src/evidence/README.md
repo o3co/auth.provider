@@ -14,7 +14,7 @@ Internal module of `webauthn-login`: what a request proves beside its assertion.
 ## Invariants
 - Evidence whose member the request lacks is not asked; one sent as `null` is.
 - Each value added is among its evidence's `adds`, and is answered once; another, or an answer of no known kind, throws a TypeError.
-- Boot is refused on evidence of a member the grant reads (`assertion`, `scope`), and on one whose `adds` is empty or holds `pop`.
+- Boot is refused on evidence of a member the grant reads (`assertion`, `scope`, `acr_values`), and on one whose `adds` is empty or holds `pop`.
 
 ## Depends on
 - `grants`, `kernel` (the build context); the package's contract

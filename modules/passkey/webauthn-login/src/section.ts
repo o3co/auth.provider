@@ -18,6 +18,12 @@ export const section = z.strictObject({
 		.describe(
 			"The window `requests` is counted over, from 1s to 1d in whole seconds, written with its unit, such as `1m`.",
 		),
+	"acr-values": z
+		.boolean()
+		.prefault(false)
+		.describe(
+			"Whether the passkey grant reads `acr_values` and answers an acr: where one is asked, the first asked that the token's amr meet, else the first of `acr`'s table that a browser's login can meet too and they meet. False leaves the member unread.",
+		),
 });
 
 export type Settings = z.output<typeof section>;
