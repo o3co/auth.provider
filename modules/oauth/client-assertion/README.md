@@ -12,7 +12,7 @@
 ## Offers
 - Composition definition: the method, which names the asymmetric algorithms it takes.
 - The client metadata section `client-assertion` (`clientKeys`): `keys`, public RSA, EC or OKP keys as JWKs, default empty.
-  - Each is read by `keys`' rules for outside keys: no private member, a `kid` that is a string, `use` `sig` and `key_ops` holding `verify` where given. A registered client's key that none of the operator's `algorithms` reads is warned of at every start, below.
+  - Each is read by `public-keys`' rules: no private member, a `kid` that is a string, `use` `sig` and `key_ops` holding `verify` where given. A registered client's key that none of the operator's `algorithms` reads is warned of at every start, below.
   - Or `jwks-uri`: where the client publishes its key set, an https URL (http only where `outbound` allows plain http), as `url-setting` takes it; never beside written keys. A registered client's `jwks-uri` that `outbound`'s policy refuses refuses boot, with the keys to set (`outbound.refusals`).
   - `accept-loose-audience` (default false): also takes the client's assertions for a loose audience, below. A lasting setting, set by client for one whose library names the token endpoint.
   - Any other key is refused at boot.
@@ -45,7 +45,7 @@
 - Spent assertions, named by a hash of the client id and the `jti` together, so no two clients' names meet.
 
 ## Depends on
-- `kernel`, `http`, `url-setting`, `clients`, `issuer`, `token-endpoint`, `external-jwt`, `keys`, `outbound`, `outbound-policy`
+- `kernel`, `http`, `url-setting`, `clients`, `issuer`, `token-endpoint`, `external-jwt`, `public-keys`, `outbound`, `outbound-policy`
 
 ## Vocabulary
 - assertion: a JWT the client signed with its own key to prove itself.

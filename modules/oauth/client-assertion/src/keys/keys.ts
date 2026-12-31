@@ -1,14 +1,14 @@
 import type { Section } from "@mod/clients";
 import { type Algorithm, boundAlgorithm, type KeySource } from "@mod/external-jwt";
 import type { BuildContext } from "@mod/kernel";
-import { publicJwk, verifiesUnder } from "@mod/keys";
 import { destinationRefusal, type OutboundRefusals, outboundRefusals } from "@mod/outbound-policy";
+import { publicJwk, verifiesUnder } from "@mod/public-keys";
 import { urlSetting } from "@mod/url-setting";
 import { z } from "zod";
 
 export type Jwk = Readonly<Record<string, unknown>>;
 
-/** A public key for verifying signatures, read by `keys`' rules. */
+/** A public key for verifying signatures, read by `public-keys`' rules. */
 const verifiesSignatures = (jwk: Jwk) => publicJwk(jwk) !== undefined && verifiesUnder(jwk);
 
 /** The client's keys for its assertions: public keys written into its record, or a key set's URL. */

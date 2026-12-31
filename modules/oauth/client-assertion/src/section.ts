@@ -1,5 +1,5 @@
 import { setting } from "@mod/kernel";
-import { type VerifyAlgorithm, verifyAlgorithms } from "@mod/keys";
+import { type VerifyAlgorithm, verifyAlgorithms } from "@mod/public-keys";
 import { z } from "zod";
 
 /** The widest `clock-skew` a section takes, in seconds: a spent assertion is kept past it, whatever is set. */
