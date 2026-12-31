@@ -10,10 +10,20 @@ const others: readonly (string | undefined)[] = ["jwt", "at+jwt", idJagTyp, ""];
 /** Whether an assertion's header, read unverified, has a type a module declares for its proofs. */
 export type NamesProof = (assertion: string) => boolean;
 
-/** What `proofTypesIn` takes from the build context. */
+/** The types modules declare for their proofs, asked by a type as written. */
+export interface DeclaredTypes {
+	has(typ: string): boolean;
+}
+
+/** What `proofTypesIn` and `declaredTypesIn` take from the build context. */
 export const proofTypesTakes = [signerProofTypes] as const;
 
-/** The types modules declare for their proofs, or why boot is refused. */
+export async function declaredTypesIn(c: BuildContext<unknown>): Promise<DeclaredTypes> {
+	const types = new Set((await c.collect(signerProofTypes)).map(({ typ }) => typOf({ typ })));
+	return { has: (typ) => types.has(typOf({ typ })) };
+}
+
+/** What tells a proof from an assertion, or why boot is refused. */
 export async function proofTypesIn(c: BuildContext<unknown>): Promise<
 	| { readonly kind: "types"; readonly names: NamesProof }
 	| {
@@ -30,11 +40,11 @@ export async function proofTypesIn(c: BuildContext<unknown>): Promise<
 		}));
 		return { kind: "refused", refusals };
 	}
-	const types = new Set(declared.map(({ typ }) => typOf({ typ })));
+	const types = await declaredTypesIn(c);
 	const names = (assertion: string) => {
 		try {
-			const typ = typOf(decodeProtectedHeader(assertion));
-			return typ !== undefined && types.has(typ);
+			const { typ } = decodeProtectedHeader(assertion);
+			return typeof typ === "string" && types.has(typ);
 		} catch {
 			// No JWT has no type: refused on its way as any such.
 			return false;

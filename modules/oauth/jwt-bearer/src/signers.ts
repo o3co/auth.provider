@@ -60,43 +60,54 @@ export function fetchedSigners(jwt: ExternalJwt, jwks: JwksSource, policy: Polic
 const taken = (given: unknown): given is readonly SignerAlgorithm[] =>
 	Array.isArray(given) && given.every((a) => (takenAlgorithms as readonly unknown[]).includes(a));
 
-/** Keys a module contributes, asked for each assertion, the subject checked against the verified one. */
-export function contributedSigners(
+/**
+ * The verifier over the keys a module contributes for a signer, the subject checked against the
+ * verified one, and whether the answer tells they are in hardware; none where it has none to verify
+ * with. With `holds`, only keys it takes by their thumbprint.
+ */
+export async function contributedKeys(
 	jwt: ExternalJwt,
 	keys: SignerKeys,
 	policy: Policy,
 	thumbprint: boolean,
-): Signers {
-	const asked = async (subject: string, kid: string | undefined) => {
+	{ lookup, expectedSub, kid }: Signer,
+	holds?: (thumbprint: string) => boolean,
+): Promise<{ readonly verifier: Verifier; readonly hardware: boolean } | undefined> {
+	const asked = async () => {
 		try {
-			return await keys.keysOf({ subject, ...(kid === undefined ? {} : { kid }) });
+			return await keys.keysOf({ subject: lookup, ...(kid === undefined ? {} : { kid }) });
 		} catch (error) {
 			throw isUnavailable(error) ? error : new Unavailable("jwt-bearer");
 		}
 	};
-	return {
-		thumbprint,
-		verifierFor: async ({ lookup, expectedSub, kid }) => {
-			const answer = await asked(lookup, kid);
-			if (answer?.kind === "none") return undefined;
-			if (answer?.kind !== "keys" || !Array.isArray(answer.keys) || !taken(answer.algorithms)) {
-				throw new Unavailable("jwt-bearer");
-			}
-			const chosen: SignerKey[] = [];
-			for (const key of answer.keys) {
-				if (!thumbprint || (await thumbprintOf(key)) === lookup) chosen.push(key);
-			}
-			// Taken under what both the answer and the issuer's policy take; none, and the keys are no keys.
-			const both = answer.algorithms.filter((a) => policy.algorithms.includes(a));
-			if (chosen.length === 0 || both.length === 0) return undefined;
-			return jwt.verifierOf(
-				{ inline: chosen },
-				{
-					...policy,
-					algorithms: both,
-					expect: { ...policy.expect, sub: expectedSub },
-				},
-			);
-		},
-	};
+	const answer = await asked();
+	if (answer?.kind === "none") return undefined;
+	if (answer?.kind !== "keys" || !Array.isArray(answer.keys) || !taken(answer.algorithms)) {
+		throw new Unavailable("jwt-bearer");
+	}
+	const chosen: SignerKey[] = [];
+	for (const key of answer.keys) {
+		const own = thumbprint || holds ? await thumbprintOf(key) : undefined;
+		if (thumbprint && own !== lookup) continue;
+		if (holds && (own === undefined || !holds(own))) continue;
+		chosen.push(key);
+	}
+	// Taken under what both the answer and the issuer's policy take; none, and the keys are no keys.
+	const both = answer.algorithms.filter((a) => policy.algorithms.includes(a));
+	if (chosen.length === 0 || both.length === 0) return undefined;
+	const expect = { ...policy.expect, sub: expectedSub };
+	const verifier = jwt.verifierOf({ inline: chosen }, { ...policy, algorithms: both, expect });
+	return { verifier, hardware: answer.hardware === true };
 }
+
+/** Keys a module contributes, asked for each assertion. */
+export const contributedSigners = (
+	jwt: ExternalJwt,
+	keys: SignerKeys,
+	policy: Policy,
+	thumbprint: boolean,
+): Signers => ({
+	thumbprint,
+	verifierFor: async (signer) =>
+		(await contributedKeys(jwt, keys, policy, thumbprint, signer))?.verifier,
+});
