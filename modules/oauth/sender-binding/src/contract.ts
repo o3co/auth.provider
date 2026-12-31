@@ -36,6 +36,11 @@ export interface SenderBinding {
 	readonly explicit?: boolean;
 	/** The name operators give it in a client's requirement, such as `dpop`; without one, no client can name it. */
 	readonly name?: string;
+	/**
+	 * Where given, a confirmation it reads is the thumbprint of the key the request proves, in the
+	 * form `public-keys`' `thumbprint` makes (RFC 7638, SHA-256).
+	 */
+	readonly provesKey?: true;
 	read(request: HttpRequest, scene: Scene, issuer: string): Promise<BindingRead>;
 }
 
@@ -82,6 +87,10 @@ export interface SenderBindings {
 	bindingOf(request: HttpRequest, scene: Scene): Promise<BindingOutcome>;
 	/** The token type of the kind that writes this `cnf` member; none for a member no kind writes. */
 	tokenTypeOf(member: string): string | undefined;
+	/** Whether a proved binding is by a kind that declares it proves a key, and its confirmation is this thumbprint. */
+	provesKey(binding: Binding | undefined, thumbprint: string): boolean;
+	/** Whether any kind composed declares it proves a key: without one, `provesKey` never holds. */
+	provesKeys(): boolean;
 	/**
 	 * Admits a request at a resource: the scheme matches the token's type, the token is valid, and
 	 * a bound token's holder proves its binding. Throws Unavailable when a check cannot tell.

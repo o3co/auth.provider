@@ -12,12 +12,13 @@ import senderBindingModule from "../src/module.ts";
 /** Members whose proofs were read, in order. */
 const reads: string[] = [];
 
-const kind = (member: string, header: string, explicit = false) =>
+const kind = (member: string, header: string, explicit = false, provesKey = false) =>
 	defineModule({ name: `binding-${member}`, replicaSafe: false, takes: [] }, (m) => [
 		m.contribute(senderBindings).by(() => ({
 			member,
 			tokenType: member.toUpperCase(),
 			...(explicit ? { explicit: true } : {}),
+			...(provesKey ? { provesKey: true } : {}),
 			read: async (request: HttpRequest, _scene, issuer) => {
 				reads.push(member);
 				const value = request.headers.get(header);
@@ -135,5 +136,31 @@ it("refuses any two bindings where the section asks for strict mutual exclusion"
 	});
 	await expect(readerWith({ dispatch: "first" }, kind("one", "x-one"))).rejects.toBeInstanceOf(
 		BootRefused,
+	);
+});
+
+it("tells whether a binding is of a key by its thumbprint, only for a kind that declares it proves one", async () => {
+	// The kind that proves a key is the ambient one, so being explicit is no such declaration.
+	const b = await reader(kind("one", "x-one", false, true), kind("two", "x-two", true));
+	const binding = async (header: string) => {
+		const read = await b.bindingOf(request({ [header]: "k1" }), scene);
+		return read.kind === "bound" ? read.binding : undefined;
+	};
+	const [ofKey, ofNone] = [await binding("x-one"), await binding("x-two")];
+	const confirmation = ofKey?.confirmation ?? "";
+	expect(b.provesKey(ofKey, confirmation)).toBe(true);
+	expect(b.provesKey(ofKey, "another")).toBe(false);
+	// Another kind's confirmation, though the same text, and a member no kind writes, are of no key.
+	expect(ofNone?.confirmation).toBe(confirmation);
+	expect(b.provesKey(ofNone, confirmation)).toBe(false);
+	expect(b.provesKey({ member: "three", confirmation, tokenType: "T" }, confirmation)).toBe(false);
+	expect(b.provesKey(undefined, confirmation)).toBe(false);
+});
+
+it("tells whether any kind composed proves a key", async () => {
+	expect((await reader(kind("one", "x-one", true))).provesKeys()).toBe(false);
+	expect((await reader()).provesKeys()).toBe(false);
+	expect((await reader(kind("one", "x-one"), kind("two", "x-two", false, true))).provesKeys()).toBe(
+		true,
 	);
 });
