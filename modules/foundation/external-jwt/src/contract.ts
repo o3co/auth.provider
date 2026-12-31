@@ -1,6 +1,6 @@
 import { contract } from "@mod/kernel";
-import { type VerifyAlgorithm, verifyAlgorithms } from "@mod/keys";
 import type { Narrower } from "@mod/outbound";
+import { type VerifyAlgorithm, verifyAlgorithms } from "@mod/public-keys";
 import { z } from "zod";
 
 export { boundAlgorithm } from "./keys.ts";

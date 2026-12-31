@@ -12,8 +12,8 @@
 	},
 	"dependencies": {
 		"@mod/kernel": "workspace:*",
-		"@mod/keys": "workspace:*",
 		"@mod/outbound": "workspace:*",
+		"@mod/public-keys": "workspace:*",
 		"jose": "6.2.15",
 		"zod": "4.6.7"
 	},

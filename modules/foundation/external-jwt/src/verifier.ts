@@ -1,6 +1,6 @@
 import { type Clock, deepFreeze } from "@mod/kernel";
-import { isCanonicalJws } from "@mod/keys";
 import type { Outbound } from "@mod/outbound";
+import { isCanonicalJws } from "@mod/public-keys";
 import { compactVerify, decodeProtectedHeader } from "jose";
 import type {
 	Algorithm,

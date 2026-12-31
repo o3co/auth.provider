@@ -9,7 +9,7 @@
 - Where requests may go, and the transport: `outbound`.
 
 ## Offers
-- The `externalJwt` contract: a verifier from a key source and the caller's policy, and the asymmetric algorithms it knows, typed as `Algorithm` (`keys`' `VerifyAlgorithm`).
+- The `externalJwt` contract: a verifier from a key source and the caller's policy, and the asymmetric algorithms it knows, typed as `Algorithm` (`public-keys`' `VerifyAlgorithm`).
   - Key sources: JWKs written in; PEM keys, each for the algorithm it is given for; a key set at a URL, fetched through `outbound` from the caller's hosts (never `outbound.signed`, whose plain http fits material signed in itself: a key set is not, and TLS alone keeps its keys from being swapped), and as the operator's configured URL where the caller names one (`internal`; `narrower`: `internal`).
   - Verifying answers valid (the header and claims, frozen), invalid with a reason, or unavailable when no key set can be had. An invalid answer found once the signature held (a claim's shape, a time, the issuer, audience or subject) carries `signed: true`; one before it (the header, the algorithm, the key, the signature) carries none.
   - Reasons: `malformed`, `algorithm`, `no-key`, `ambiguous-key`, `signature`, `expired`, `not-yet`, `future-iat`, `too-long`, `issuer`, `audience`, `subject`. A caller maps them to its own words.
@@ -20,10 +20,10 @@
 - A test signer, `testSigner` (`./testing`): a key pair as a JWK and PEM, signing claims or exact bytes with any header, as a sender might.
 
 ## Invariants
-- A token not written in its one form (`keys`' rule for a JWS) is malformed, so one token has one string.
+- A token not written in its one form (`public-keys`' rule for a JWS) is malformed, so one token has one string.
 - Only asymmetric algorithms the caller allows are taken; none and shared secrets never are.
 - A header with `b64` or `crit`, a `kid` that is no string, or a `typ` other than the caller's is malformed. `typ` compares as a media type, without parameters, space or case and with or without `application/`, by `typOf` alone.
-- Keys are read and fit to the algorithm by `keys`' rules for outside keys, and must agree with the header's `kid`; exactly one must, else no key or an ambiguous key.
+- Keys are read and fit to the algorithm by `public-keys`' rules, and must agree with the header's `kid`; exactly one must, else no key or an ambiguous key.
 - Each key is read under one algorithm (RFC 8725 §3.1), by the caller's whole list and never the header: its own `alg` where allowed, else the one allowed algorithm its kind and curve fit. A key naming none that two allowed algorithms fit is used under neither, an answer of no key that fetching again does not change.
 - The claims are one JSON object in UTF-8 with a numeric `exp`; `nbf` and `iat`, where given, are numeric.
 - On `kernel`'s clock, with the caller's allowance on each side, a token is expired at `exp`, not yet valid before `nbf`, and refused for an `iat` in the future.
@@ -39,4 +39,4 @@
 - Key sets, one per URL, set of hosts and configured URL (one fetched as the operator's URL is never shared with one that is not), held in the process; nothing is stored.
 
 ## Depends on
-- `kernel`, `keys`, `outbound`; `jose` (`compactVerify` and `decodeProtectedHeader`, in the verifier)
+- `kernel`, `public-keys`, `outbound`; `jose` (`compactVerify` and `decodeProtectedHeader`, in the verifier)

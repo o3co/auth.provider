@@ -5,7 +5,7 @@ import {
 	publicPem,
 	verifiesUnder,
 	verifyAlgorithms,
-} from "@mod/keys";
+} from "@mod/public-keys";
 import type { Algorithm, Jwk, PemKey } from "./contract.ts";
 
 /** A key that may verify: as a JWK, for choosing it, and as the platform reads it. */
@@ -14,7 +14,7 @@ export interface Candidate {
 	readonly key: KeyObject;
 }
 
-/** The asymmetric algorithms `keys` knows. */
+/** The asymmetric algorithms `public-keys` knows. */
 export const algorithms: readonly Algorithm[] = verifyAlgorithms;
 
 export const isAlgorithm = (alg: unknown): alg is Algorithm => isVerifyAlgorithm(alg);
