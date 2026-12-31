@@ -2,7 +2,7 @@ import { quietRuntime } from "@mod/kernel/testing";
 import { accessTokenSigning, keys } from "@mod/keys";
 import { afterEach, expect, it } from "vitest";
 import { idTokenHints } from "../src/contract.ts";
-import { hintsOver } from "../src/hints.ts";
+import { hintsOver } from "../src/hints/hints.ts";
 import { booted, readers } from "./parts.ts";
 
 const start = 1_800_000_000_000;

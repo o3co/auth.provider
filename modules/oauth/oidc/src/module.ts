@@ -13,7 +13,7 @@ import { z } from "zod";
 import { clientCopyOf, clientSectionOf, requiredAlg } from "./alg.ts";
 import { claimsOf, scopeOfClaim, tableClaims, tableScopes } from "./claims/table.ts";
 import { idTokenAlgOf, idTokenHints, type ReleasedClaims, releasedClaims } from "./contract.ts";
-import { hintReaderOf, hintsOver } from "./hints.ts";
+import { hintReaderOf, hintsOver } from "./hints/hints.ts";
 
 const section = z.strictObject({
 	"id-token-lifetime": setting

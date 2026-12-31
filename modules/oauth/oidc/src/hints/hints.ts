@@ -1,6 +1,6 @@
 import type { HintReader } from "@mod/authorize";
 import type { Keys } from "@mod/keys";
-import type { Hint, IdTokenHints } from "./contract.ts";
+import type { Hint, IdTokenHints } from "../contract.ts";
 
 const nonEmpty = (value: unknown): value is string => typeof value === "string" && value.length > 0;
 
