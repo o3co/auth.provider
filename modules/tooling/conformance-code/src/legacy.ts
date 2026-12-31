@@ -97,5 +97,6 @@ onLegacy(codeArea, {
 		// Ours refuses prompt=select_account, having no page to choose an account by; the legacy build
 		// refuses the word as one it does not know.
 		"select-account-refused",
+		"signs-by-chosen-algorithm",
 	],
 });

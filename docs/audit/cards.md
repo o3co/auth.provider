@@ -434,6 +434,7 @@ Each workspace package, by the directory under `modules` it lies in, with its ki
   - `store-wire` (`src/store-wire`): the Redis adapter's wire, read in one place, so a scene names a store write in a store's words and the relay matches it.
 - `@mod/conformance-code` (verification, `modules/tooling/conformance-code`): Owns the conformance scenes of the code flow area: the authorization endpoint and its consent step, code redemption, refresh and its binding, acr, the session grant, and the ID token coming from the code flow alone.
   - `acr` (`src/acr`): the scenes of the acr a client asks for.
+  - `algorithms` (`src/algorithms`): the scenes of a deployment on its way from one signing algorithm to another.
   - `authorize-unavailable` (`src/authorize-unavailable`): the fault scenes of the authorization endpoint issuing no code while the store cannot answer (`guarantee-3-a`).
   - `boundaries` (`src/boundaries`): the fault scenes of bounds the security model leaves to the operator, recorded as they are; no promise is checked, so none names a guarantee or a fault of one.
   - `claims` (`src/claims`): the scenes of the claims a request names beyond its scope.
