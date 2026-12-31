@@ -3,7 +3,6 @@ import { issuer } from "@mod/issuer";
 import { type BuildContext, Unavailable } from "@mod/kernel";
 import { type Revocations, revocations } from "@mod/subject-revocation";
 import { reasonOf, signerOf } from "../assertion/assertion.ts";
-import { bindingOf } from "../clientless/clientless.ts";
 import { meets } from "../conditions/conditions.ts";
 import {
 	type LinkedSubjects,
@@ -70,13 +69,12 @@ export function signerProofsWith(p: ProofParts): SignerProofs {
 		[...read].flatMap(([name, found]) => (typeof found === "string" ? [] : [[name, found]])),
 	);
 	const selfIssued = selfIssuedOf(p.issuers);
-	const binding = bindingOf(p.issuers);
 	return {
 		proving: (name) => {
 			const found = read.get(name) ?? "no trusted issuer has this name";
 			return typeof found === "string" ? { kind: "refused", reason: found } : { kind: "proving" };
 		},
-		verify: async (proof, { typ, entries, maxLifetimeMs, holds, client }) => {
+		verify: async (proof, { typ, entries, maxLifetimeMs, holds }) => {
 			// Undeclared, the grant would take the same JWT as an assertion.
 			if (!p.declared.has(typ)) throw new TypeError("jwt-bearer: a proof's type not declared");
 			// Compared with a number that is none, no lifetime would be too long.
@@ -98,8 +96,6 @@ export function signerProofsWith(p: ProofParts): SignerProofs {
 			// Made for this server alone, at a time it says.
 			if (Array.isArray(claims.aud) && claims.aud.length !== 1) return invalid("wrong audience");
 			if (typeof claims.iat !== "number") return invalid("missing or malformed claims");
-			if (client !== undefined && binding.forAnother(entry, client))
-				return invalid("assertion is for another client");
 			if (entry.conditions && !meets(entry.conditions, claims))
 				return invalid("assertion does not meet its issuer's conditions");
 			const signer = named.signer.lookup;
