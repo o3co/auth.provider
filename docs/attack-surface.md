@@ -234,7 +234,7 @@ Secrets kept in stores (sealed transactions, secret hashes) are in each module's
 | `mtls.mode` | `@mod/mtls` |  | `self-signed`: any certificate that parses binds, with no revocation |
 | `mtls.revocation.mode` | `@mod/mtls` |  | `disabled`: no certificate's revocation is checked |
 | `mtls.revocation.on-unavailable` | `@mod/mtls` |  | named so (`accept-*` and the like) |
-| `oidc.id-token-alg` | `@mod/oidc` | `"RS256"` | other than `RS256`: the metadata lists no `RS256` (OpenID Connect Discovery 1.0 §3), and a relying party that registers no algorithm, so expects `RS256`, gets ID tokens signed with this one |
+| `oidc.id-token-alg` | `@mod/oidc` | `"RS256"` | other than `RS256`: the metadata lists no `RS256` (OpenID Connect Discovery 1.0 §3) unless `oidc.id-token-algorithms` does, and a relying party that registers no algorithm, so expects `RS256`, gets ID tokens signed with this one |
 | `oidc.id-token-algorithms` | `@mod/oidc` |  | an ID token given back as a hint is taken under any algorithm listed, so a logout is as strong as the weakest |
 | `oidc.id-token-lifetime` | `@mod/oidc` | `"1h"` | past the default hour: a relying party may take an ID token that long |
 | `outbound.allow-any-public` | `@mod/outbound` | `false` | any public host is reached by name, not only those `outbound.allow` lists |

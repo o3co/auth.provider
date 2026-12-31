@@ -350,7 +350,7 @@ A space that keeps a digest over an input including a random or per-request valu
   - Stored secrets (TOTP secrets, the upstream tokens `federation-tokens` keeps, delegated credentials) are sealed by `seal`, with AES-256-GCM; a held login's upstream tokens too, where the default `upstream-handoff-seal` is composed.
 - **Left to you:**
   - Rotating keys as the [runbook](runbook.md#rotating-the-signing-key) describes.
-  - Writing `oidc.id-token-alg` other than `RS256`, with a `keys.signing` key of that algorithm. The metadata then lists no `RS256` (OpenID Connect Discovery 1.0 §3), and a relying party that registered no algorithm, and so expects `RS256`, gets ID tokens signed with yours; each start warns `oidc.id_token_alg_not_rs256`.
+  - Writing `oidc.id-token-alg` other than `RS256`, with a `keys.signing` key of that algorithm. The metadata then lists no `RS256` (OpenID Connect Discovery 1.0 §3) unless `oidc.id-token-algorithms` does, and a relying party that registered no algorithm, and so expects `RS256`, gets ID tokens signed with yours; each start warns `oidc.id_token_alg_not_rs256`.
   - Listing in `oidc.id-token-algorithms` the algorithms clients may choose for their ID tokens: a client whose record comes from its own metadata document chooses among them too. A ring left out of the list signs no ID token.
   - Signing with EdDSA or ES256: elliptic curves under 384 bits are being withdrawn from signing, and each start warns `keys.signing_algorithm_deprecated`.
   - The strength of a sealing of your own, contributed to `upstream-handoff`'s `handoffSealing` in place of `upstream-handoff-seal`.
