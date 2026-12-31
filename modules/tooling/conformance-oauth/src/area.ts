@@ -34,6 +34,8 @@ export interface ClientScene {
 		readonly connections: readonly string[];
 		readonly returnUris: readonly string[];
 	};
+	/** The algorithm its ID tokens are signed with; for scenes the legacy build is not asked. */
+	readonly idTokenAlg?: string;
 	/** Where a logout it starts may return, and where it is told a session ended, in a frame and by a post. */
 	readonly logout?: {
 		readonly postLogoutRedirectUris?: readonly string[];
