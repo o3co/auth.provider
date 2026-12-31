@@ -7,7 +7,7 @@ import { quietRuntime, recordingLog } from "@mod/kernel/testing";
 import { keys } from "@mod/keys";
 import { describe, expect, it } from "vitest";
 import { idTokenAlgOf, idTokenHints } from "../src/contract.ts";
-import { booted, clientOf, makers, published } from "./parts.ts";
+import { booted, clientOf, makers, published, readers } from "./parts.ts";
 
 const pem = (key: KeyObject, type: "pkcs8" | "spki" = "pkcs8") =>
 	key.export({ format: "pem", type }).toString();
@@ -16,6 +16,7 @@ const made = {
 	pq: generateKeyPairSync("ml-dsa-65").privateKey,
 	p384: generateKeyPairSync("ec", { namedCurve: "P-384" }).privateKey,
 };
+const ed25519 = generateKeyPairSync("ed25519").privateKey;
 const ring = (alg: string, kid: string, key: KeyObject) => ({
 	alg,
 	signing: { kid, "private-key": pem(key) },
@@ -43,6 +44,8 @@ async function open(
 	return {
 		app,
 		check: app.get(idTokenHints).check,
+		/** authorize's reading of a hint. */
+		read: async (hint: string) => (await app.get(readers)[0]?.read(hint))?.kind,
 		warned: () => recorded.lines().filter((line) => line.level === "warn"),
 		/** An ID token for a client naming this algorithm, or none. */
 		tokenFor: (alg?: string) =>
@@ -80,6 +83,19 @@ describe("several algorithms of ID tokens, the operator's list", () => {
 		expect(warned()).toEqual([]);
 	});
 
+	it("sign a registered client's with the one its record names, as clients reads it", async () => {
+		const naming = publicClient({ id: "pq", sections: { oidc: { "id-token-alg": "ML-DSA-65" } } });
+		const { app } = await open(listed, rsa, [naming, publicClient({ id: "none" })]);
+		for (const [id, alg] of [
+			["pq", "ML-DSA-65"],
+			["none", "RS256"],
+		] as const) {
+			const client = await app.get(clients).find(id);
+			if (!client) throw new Error("no such client");
+			expect(app.get(idTokenAlgOf)(client), id).toBe(alg);
+		}
+	});
+
 	it("are what the metadata lists, and no ring beside them", async () => {
 		const supported = (app: Awaited<ReturnType<typeof open>>["app"]) =>
 			app.get(published).find((i) => i.name === "id_token_signing_alg_values_supported")?.value;
@@ -112,8 +128,35 @@ describe("several algorithms of ID tokens, the operator's list", () => {
 		]);
 	});
 
+	it("are those a hint is taken under, the default ring's past keys held to them too", async () => {
+		const past = {
+			kid: "past",
+			alg: "EdDSA",
+			"public-key": pem(ed25519),
+			"expires-at": "2999-01-01T00:00:00Z",
+		};
+		const section = { ...rsa, previous: [past] };
+		const iat = Math.floor(Date.now() / 1000);
+		const claims = { iss: "https://as.example", sub: "a", aud: "c", iat, exp: iat + 60, sid: "s" };
+		const signer = await open(
+			{ "id-token-alg": "EdDSA" },
+			{ signing: { kid: "past", alg: "EdDSA", "private-key": pem(ed25519) } },
+		);
+		const byPast = await signer.app.get(keys).sign(claims, "JWT");
+		const alone = await open({}, section);
+		expect([(await alone.check(byPast)).kind, await alone.read(byPast)]).toEqual([
+			"valid",
+			"subject",
+		]);
+		const under = await open(listed, section);
+		expect([(await under.check(byPast)).kind, await under.read(byPast)]).toEqual([
+			"invalid",
+			"invalid",
+		]);
+	});
+
 	it("are those a hint is taken under; without the list, the default ring's keys", async () => {
-		const { app, check, tokenFor } = await open(listed);
+		const { app, check, read, tokenFor } = await open(listed);
 		expect(await check(await tokenFor())).toMatchObject({ kind: "valid" });
 		expect(await check(await tokenFor("ML-DSA-65"))).toMatchObject({ kind: "valid" });
 		const iat = Math.floor(Date.now() / 1000);
@@ -121,6 +164,8 @@ describe("several algorithms of ID tokens, the operator's list", () => {
 		const signedBy = (algorithm: string) => app.get(keys).sign(claims, "JWT", { algorithm });
 		expect(await check(await signedBy("ML-DSA-65"))).toMatchObject({ kind: "valid" });
 		expect(await check(await signedBy("ES384"))).toEqual({ kind: "invalid" });
+		expect(await read(await signedBy("ML-DSA-65"))).toBe("subject");
+		expect(await read(await signedBy("ES384"))).toBe("invalid");
 		const alone = await open({});
 		expect(await alone.check(await signedBy("RS256"))).toMatchObject({ kind: "valid" });
 		expect(await alone.check(await signedBy("ML-DSA-65"))).toEqual({ kind: "invalid" });
@@ -150,6 +195,12 @@ describe("several algorithms of ID tokens, the operator's list", () => {
 		expect(await refused([])).toEqual([at]);
 		expect(await refused(["RS256", "ML-DSA-87"])).toEqual([`${at}.1`]);
 		expect(await refused(["RS256", "HS256"])).toEqual([`${at}.1`]);
+		expect(
+			await refusalsOf(
+				{ "id-token-alg": "ML-DSA-65", "id-token-algorithms": ["ML-DSA-65", "HS256"] },
+				hmac,
+			),
+		).toMatchObject([{ where: `${at}.1` }]);
 		expect(await refused(["RS256", "RS256"])).toEqual([at]);
 		const next = {
 			kid: "n",
@@ -171,10 +222,17 @@ describe("several algorithms of ID tokens, the operator's list", () => {
 		const next = {
 			kid: "n",
 			alg: "EdDSA",
-			"public-key": pem(generateKeyPairSync("ed25519").privateKey),
+			"public-key": pem(ed25519),
 		};
-		expect((await open(listed, { ...rsa, next })).warned()).toMatchObject([
-			{ event: "oidc.next_key_alg_differs" },
+		expect((await open(listed, { ...rsa, next })).warned()).toEqual([
+			{
+				level: "warn",
+				event: "oidc.next_key_alg_differs",
+				fields: {
+					reason:
+						"keys.next signs with EdDSA, not keys.signing's RS256, which oidc.id-token-algorithms names: when it becomes keys.signing, move the RS256 key to a ring of keys.rings with it, or take RS256 out of oidc.id-token-algorithms and oidc.id-token-alg",
+				},
+			},
 		]);
 		const onlyPq = { "id-token-alg": "ML-DSA-65", "id-token-algorithms": ["ML-DSA-65"] };
 		expect((await open(onlyPq, { ...rsa, next })).warned().map((l) => l.event)).toEqual([

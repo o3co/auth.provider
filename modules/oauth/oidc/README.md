@@ -34,7 +34,7 @@
 - An `oidc.id-token-alg` written other than `RS256`, which OpenID Connect Discovery 1.0 §3 has `id_token_signing_alg_values_supported` include, warns `oidc.id_token_alg_not_rs256` at each boot, with the algorithm's name alone.
 - A `keys.next` key of another algorithm is not refused, so a rotation can publish it first: each boot warns `oidc.next_key_alg_differs`, by the algorithms' names alone, where its promotion leaves an algorithm here with no key.
 - The ID token's `typ` is the standard `JWT`. Telling token kinds apart is the receiver's check of its own kind, not this spelling.
-- A hint is taken only as an ID token the provider signed, expired or not, and under those algorithms alone: the rest, its length and its client among it, is `hints`' card.
+- A hint is taken only as an ID token the provider signed, expired or not: the rest, its key's algorithm, its length and its client among it, is `hints`' card.
 - `auth_time` never exceeds `iat` (so clock skew cannot put it later).
 - An unknown authentication time is never claimed: the ID token then carries no `auth_time`.
 - The ID token carries `iss` (`issuer`'s URL), `sub`, `aud` and `azp` (the client), `iat`, `exp`, `auth_time` (when the authentication time is known), `amr`, `sid` (the session's handle); `nonce` only when the request had one, `acr` only when the code had one; and the claims released for the code's scope and session and for what its redemption's pinned selection asks of the ID token (`claims-selection`), which never stand for any of these. A redemption whose pin is gone gets no ID token.

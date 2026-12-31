@@ -80,7 +80,7 @@ export default defineModule(
 			if (next !== undefined && next !== signed && all.includes(signed)) {
 				c.log.warn("oidc.next_key_alg_differs", {
 					reason: listed
-						? `keys.next signs with ${next}, not keys.signing's ${signed}, which oidc.id-token-algorithms names: when it becomes keys.signing, take ${signed} out of the list with it, or give it a ring of its own`
+						? `keys.next signs with ${next}, not keys.signing's ${signed}, which oidc.id-token-algorithms names: when it becomes keys.signing, move the ${signed} key to a ring of keys.rings with it, or take ${signed} out of oidc.id-token-algorithms and oidc.id-token-alg`
 						: `keys.next signs with ${next}, not oidc.id-token-alg's ${signed}: when it becomes keys.signing, set id-token-alg to ${next} with it`,
 				});
 			}
