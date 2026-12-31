@@ -13,12 +13,12 @@ import {
 	type Module,
 } from "@mod/kernel";
 import { quietRuntime, recordingLog, takesUnused } from "@mod/kernel/testing";
-import { amrSources } from "@mod/login-gates";
+import { amrSources, returnPaths } from "@mod/login-gates";
 import gatesModule from "@mod/login-gates/module";
 import { sessionStandIn } from "@mod/session/testing";
 import { subjectRevocationStandIn } from "@mod/subject-revocation/testing";
 import { afterEach, expect, it } from "vitest";
-import { acr, acrEntries } from "../src/contract.ts";
+import { acr, acrEntries, grantAmr } from "../src/contract.ts";
 import acrModule from "../src/module.ts";
 import { section } from "../src/section.ts";
 import { acrConfig } from "../src/testing.ts";
@@ -38,6 +38,10 @@ const reader = defineModule({ name: "reader", replicaSafe: true, takes: [metadat
 const offering = (name: string, sets: string[][]) =>
 	defineModule({ name: `offers-${name}`, replicaSafe: true, takes: [] }, (m) => [
 		m.contribute(acrEntries).by(() => ({ acr: name, sets })),
+	]);
+const granting = (grant: string, sets: string[][]) =>
+	defineModule({ name: `grants-${grant}`, replicaSafe: true, takes: [] }, (m) => [
+		m.contribute(grantAmr).by(() => ({ grant, sets })),
 	]);
 
 /** The assembly the tests serve: http, issuer, login-gates and acr, with this table and these modules. */
@@ -78,6 +82,7 @@ const table = {
 };
 const offers = () => [
 	proving(["pwd", "otp", "hwk"]),
+	granting("urn:t:grant", [["pop"]]),
 	offering("urn:t:offered", [["otp"]]),
 	offering("urn:t:both", [["hwk"]]),
 ];
@@ -162,14 +167,17 @@ it("puts names that read as integers first, ascending, and warns at start where 
 	expect((await warned({ "1": [["pwd"]] })).lines).toEqual([]);
 });
 
-it("refuses to start with an acr no declared way of logging in can meet: a configured one at its key, an offered one by its name", async () => {
+it("refuses to start with an acr no declared way of logging in and no grant can meet: a configured one at its key, an offered one by its name", async () => {
 	const refusals = (run: Promise<unknown>) =>
 		run.then(
 			() => [],
 			(error) => (error instanceof BootRefused ? error.refusals : []),
 		);
 	expect(await refusals(serve({ "urn:t:hard": [["hwk"]] }, [proving(["pwd"])]))).toEqual([
-		{ where: "acr.values.urn:t:hard", reason: "no declared way of logging in can meet it" },
+		{
+			where: "acr.values.urn:t:hard",
+			reason: "no declared way of logging in or grant can meet it",
+		},
 	]);
 	// A module's own acr is no configured value: it is told by its name.
 	expect(
@@ -178,7 +186,7 @@ it("refuses to start with an acr no declared way of logging in can meet: a confi
 		{
 			where: "acr",
 			reason:
-				"an acr a module offers has no declared way of logging in that can meet it: urn:t:offered",
+				"an acr a module offers has no declared way of logging in or grant that can meet it: urn:t:offered",
 		},
 	]);
 });
@@ -191,6 +199,77 @@ it("refuses to start with an offered entry whose sets are not each a non-empty s
 		expect(refused, name).toBeInstanceOf(BootRefused);
 		expect(JSON.stringify(refused.refusals), name).toMatch(/urn:t:loose/);
 	}
+});
+
+it("starts with an acr one token of a grant can meet though no login can, and answers it by its name alone", async () => {
+	const { decided, listed } = await serve(
+		{ "urn:t:key": [["pop", "hwk"]], "urn:t:zz": [["pwd"]], "urn:t:pop": [["pop"]] },
+		[proving(["pwd"]), granting("urn:t:grant", [["pop"], ["pop", "hwk"]])],
+	);
+	expect(decided.met(["urn:t:key"], ["pop", "hwk"])).toBe("urn:t:key");
+	expect(decided.met(["urn:t:key", "urn:t:pop"], ["pop"])).toBe("urn:t:pop");
+	// To a login it is as an acr the table does not name: not known, never current, not listed.
+	expect(decided.known("urn:t:key urn:t:zz urn:t:pop")).toEqual(["urn:t:zz"]);
+	expect(decided.current(["pop", "hwk"])).toBeUndefined();
+	expect(await listed()).toEqual(["urn:t:zz"]);
+});
+
+it("keeps an acr a login can meet known, current and listed, whichever of its sets a grant alone meets", async () => {
+	for (const sets of [
+		[["pop", "hwk"], ["pwd"]],
+		[["pwd"], ["pop", "hwk"]],
+	]) {
+		const { decided, listed } = await serve({ "urn:t:either": sets }, [
+			proving(["pwd"]),
+			granting("urn:t:grant", [["pop", "hwk"]]),
+		]);
+		expect(decided.known("urn:t:either")).toEqual(["urn:t:either"]);
+		expect(decided.current(["pwd"])).toBe("urn:t:either");
+		expect(decided.current(["pop", "hwk"])).toBe("urn:t:either");
+		expect(await listed()).toEqual(["urn:t:either"]);
+		await stop();
+	}
+});
+
+it("lists its acr to a way of logging in that reads the metadata, where no grant contributes", async () => {
+	const reading = defineModule({ name: "reading", replicaSafe: true, takes: [metadata] }, (m) => [
+		m.contribute(returnPaths).by(async (c) => {
+			const names = (await c.collect(metadata)).map((item) => item.name);
+			return { path: `/after/${names.includes("acr_values_supported")}` };
+		}),
+	]);
+	const { listed } = await serve({ "urn:t:zz": [["pwd"]] }, [proving(["pwd"]), reading]);
+	expect(await listed()).toEqual(["urn:t:zz"]);
+});
+
+it("lists nothing where grants alone can meet every acr", async () => {
+	const { listed } = await serve({}, [
+		proving(["pwd"]),
+		offering("urn:t:key", [["hwk"]]),
+		granting("urn:t:grant", [["hwk"]]),
+	]);
+	expect(await listed()).toBeUndefined();
+});
+
+it("refuses to start with an acr whose set no one login or grant can meet whole, whatever they hold between them", async () => {
+	const refused = (extra: Module[]) =>
+		serve({ "urn:t:split": [["pwd", "hwk"]] }, [proving(["pwd"]), ...extra]).then(
+			() => "started",
+			(error) => (error instanceof BootRefused ? error.refusals : error),
+		);
+	const unmet = [
+		{
+			where: "acr.values.urn:t:split",
+			reason: "no declared way of logging in or grant can meet it",
+		},
+	];
+	// A login's and a grant's, two grants', and two tokens of one grant.
+	expect(await refused([granting("urn:t:a", [["pop", "hwk"]])])).toEqual(unmet);
+	expect(await refused([granting("urn:t:a", [["pwd"]]), granting("urn:t:b", [["hwk"]])])).toEqual(
+		unmet,
+	);
+	expect(await refused([granting("urn:t:a", [["pwd"], ["hwk"]])])).toEqual(unmet);
+	expect(await refused([granting("urn:t:a", [])])).toEqual(unmet);
 });
 
 it("reads an empty table when the operator sets nothing", () => {
