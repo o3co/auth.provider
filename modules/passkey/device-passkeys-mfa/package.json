@@ -15,6 +15,7 @@
 	"dependencies": {
 		"@mod/device-passkeys": "workspace:*",
 		"@mod/kernel": "workspace:*",
+		"@mod/mfa": "workspace:*",
 		"@mod/mfa-reading": "workspace:*"
 	},
 	"devDependencies": {
