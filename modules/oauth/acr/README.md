@@ -1,7 +1,7 @@
 # acr
 
 ## Responsibilities
-- Holds the acr table: the operator's, and the entries modules offer.
+- Holds the acr table: the operator's, and the entries modules offer by themselves.
 - Answers, for the acr a request asks for, which ones the table knows and which one a session's amr meet.
 - Checks at boot that a declared way of logging in, or a grant, can meet every acr in the table.
 - Names the offered acr among `issuer`'s metadata items.
@@ -29,7 +29,7 @@
 - An acr only a grant can meet is neither known, current nor in the metadata, so no login is sent to a step-up that cannot end; amr meet it by its name alone, as a grant passes it.
 - The operator's table wins over an entry offered for the same acr.
 - The table's order is the operator's written order, but a name that reads as an integer (`0`, `1`, `2`) comes first, ascending, as the configuration is read as an object. A table of two entries or more holding one warns at every start, `acr.values_order` with those names: any other name (`loa-1`) keeps its written order. Every acr answered is one the session meets, so the order never answers one stronger.
-- An offered entry's sets follow the operator's rule, non-empty sets in a non-empty list; boot is refused for any other.
+- An offered entry's sets follow the operator's rule; boot is refused for any other.
 - Boot is refused when an acr in the table has no set the declared ways of logging in can meet between them, or one grant set holds whole: a configured one at `acr.values.<acr>`, never in the text; an offered one, a module's own name, by that name.
 
 ## Data
