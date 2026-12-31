@@ -16,7 +16,7 @@
   |---|---|
   | `200`, a JSON object with `keys`, a list of JWKs, `algorithms`, optional, among those there are to take (`jwt-bearer`'s `takenAlgorithms`), and `storage`, optional, a string | the keys `public-keys` reads as public alone, and the algorithms, or the grant's defaults (`EdDSA`, `ES256`, `RS256`) when none are named; `hardware` where `storage` is `"hardware"`, and nothing said of how they are kept for any other or none |
   | `404` (not known) or `410` (known, and revoked), or a `200` whose `keys` is empty (no key now) | none |
-  | anything else, a `200` with no key `public-keys` reads as public alone naming an algorithm there is none to take, or whose `storage` is no string included | unavailable |
+  | anything else, included a `200` with no key `public-keys` reads as public alone, one naming an algorithm there is none to take, and one whose `storage` is no string | unavailable |
 
 ## Invariants
 - Nothing is kept between assertions: each asks the ledger again.
