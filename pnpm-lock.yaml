@@ -394,12 +394,12 @@ importers:
       '@mod/kernel':
         specifier: workspace:*
         version: link:../kernel
-      '@mod/keys':
-        specifier: workspace:*
-        version: link:../keys
       '@mod/outbound':
         specifier: workspace:*
         version: link:../outbound
+      '@mod/public-keys':
+        specifier: workspace:*
+        version: link:../public-keys
       jose:
         specifier: 6.2.15
         version: 6.2.15
@@ -1294,15 +1294,15 @@ importers:
       '@mod/kernel':
         specifier: workspace:*
         version: link:../../foundation/kernel
-      '@mod/keys':
-        specifier: workspace:*
-        version: link:../../foundation/keys
       '@mod/outbound':
         specifier: workspace:*
         version: link:../../foundation/outbound
       '@mod/outbound-policy':
         specifier: workspace:*
         version: link:../../foundation/outbound-policy
+      '@mod/public-keys':
+        specifier: workspace:*
+        version: link:../../foundation/public-keys
       '@mod/token-endpoint':
         specifier: workspace:*
         version: link:../token-endpoint
@@ -1643,6 +1643,9 @@ importers:
       '@mod/keys':
         specifier: workspace:*
         version: link:../../foundation/keys
+      '@mod/public-keys':
+        specifier: workspace:*
+        version: link:../../foundation/public-keys
       '@mod/rate-limit':
         specifier: workspace:*
         version: link:../../foundation/rate-limit
@@ -1800,12 +1803,12 @@ importers:
       '@mod/kernel':
         specifier: workspace:*
         version: link:../../foundation/kernel
-      '@mod/keys':
-        specifier: workspace:*
-        version: link:../../foundation/keys
       '@mod/outbound':
         specifier: workspace:*
         version: link:../../foundation/outbound
+      '@mod/public-keys':
+        specifier: workspace:*
+        version: link:../../foundation/public-keys
       '@mod/resource-indicators':
         specifier: workspace:*
         version: link:../resource-indicators
@@ -2053,6 +2056,9 @@ importers:
       '@mod/keys':
         specifier: workspace:*
         version: link:../../foundation/keys
+      '@mod/public-keys':
+        specifier: workspace:*
+        version: link:../../foundation/public-keys
       '@mod/subject-attributes':
         specifier: workspace:*
         version: link:../../identity/subject-attributes
@@ -5963,6 +5969,9 @@ importers:
       '@mod/outbound-policy':
         specifier: workspace:*
         version: link:../../foundation/outbound-policy
+      '@mod/public-keys':
+        specifier: workspace:*
+        version: link:../../foundation/public-keys
       '@mod/url-setting':
         specifier: workspace:*
         version: link:../../foundation/url-setting

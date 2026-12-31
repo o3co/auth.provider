@@ -1,6 +1,6 @@
 import type { ExternalJwt, JwksSource, PemKey, Policy, Verifier } from "@mod/external-jwt";
 import { isUnavailable, Unavailable } from "@mod/kernel";
-import { thumbprint as keyThumbprint, publicPem } from "@mod/keys";
+import { thumbprint as keyThumbprint, publicPem } from "@mod/public-keys";
 import {
 	type SignerAlgorithm,
 	type SignerKey,

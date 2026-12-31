@@ -1,5 +1,5 @@
 import { contract, extensionPoint } from "@mod/kernel";
-import { type VerifyAlgorithm, verifyAlgorithms } from "@mod/keys";
+import { type VerifyAlgorithm, verifyAlgorithms } from "@mod/public-keys";
 
 /** A signing algorithm: an asymmetric one `keys` verifies. */
 export type SignerAlgorithm = VerifyAlgorithm;

@@ -14,13 +14,13 @@
 
   | Answer | Read as |
   |---|---|
-  | `200`, a JSON object with `keys`, a list of JWKs, and `algorithms`, optional, among those there are to take (`jwt-bearer`'s `takenAlgorithms`) | the keys `keys` reads as public alone, and the algorithms, or the grant's defaults (`EdDSA`, `ES256`, `RS256`) when none are named |
+  | `200`, a JSON object with `keys`, a list of JWKs, and `algorithms`, optional, among those there are to take (`jwt-bearer`'s `takenAlgorithms`) | the keys `public-keys` reads as public alone, and the algorithms, or the grant's defaults (`EdDSA`, `ES256`, `RS256`) when none are named |
   | `404` (not known) or `410` (known, and revoked), or a `200` whose `keys` is empty (no key now) | none |
-  | anything else, a `200` with no key `keys` reads as public alone or naming an algorithm there is none to take included | unavailable |
+  | anything else, a `200` with no key `public-keys` reads as public alone or naming an algorithm there is none to take included | unavailable |
 
 ## Invariants
 - Nothing is kept between assertions: each asks the ledger again.
-- A JWK is handed on only where `keys`' `publicMembers` reads it as public alone: its type's public members, each a string in its one form, and members that describe it (`kid`, `alg`, `use`, `key_ops`); an answer with no such key is unavailable, and one with some left out logs `signer-keys-http.keys_dropped` with their `count` alone.
+- A JWK is handed on only where `public-keys`' `publicMembers` reads it as public alone: its type's public members, each a string in its one form, and members that describe it (`kid`, `alg`, `use`, `key_ops`); an answer with no such key is unavailable, and one with some left out logs `signer-keys-http.keys_dropped` with their `count` alone.
 - The ledger is reached only through `outbound`, at the URL's host alone; a redirect is not followed. The URL is an internal destination (`narrower`: `internal`), named to `outbound` as itself: a private address is reached only when its host is in `outbound.internal-hosts` or, over plain http, when `outbound.plain-internal` names its `host:port`, and only at that URL's origin (scheme, host and port).
 - Boot is refused on a `keys-url` that outbound's destination policy refuses (saying which of `outbound`'s keys to set, by `outbound.refusals`), and on a `credential` that `outbound.credentials` will not send there (at `credential`); `outbound` sends the credential as its `credential`.
 - A destination refused when sending, or no answer in time or size, is unavailable. Each failure logs one `signer-keys-http.ledger_failed` warning with its status, or its kind alone: outbound's refusal reason or failure, `no-answer` or `malformed`. None is not logged. No text or bytes from the ledger, nor the credential, are logged.
@@ -30,4 +30,4 @@
 - The ledger answers each signer's own keys alone: a key it answers for one subject it never answers for another. The contribution declares this (`perSigner`), and the HTTP call cannot hold the ledger to it: it is the ledger's deployment that keeps keys apart by signer.
 
 ## Depends on
-- `kernel`, `jwt-bearer`, `outbound`, `outbound-policy`, `url-setting`, `keys` (the credential's rule); its takes name `credentialPolicy` (`outbound.credentials`) with or without a `credential`, as `outbound` provides it beside `outbound`, so a module of your own providing `outbound` provides it too
+- `kernel`, `jwt-bearer`, `outbound`, `outbound-policy`, `url-setting`, `keys` (the credential's rule), `public-keys`; its takes name `credentialPolicy` (`outbound.credentials`) with or without a `credential`, as `outbound` provides it beside `outbound`, so a module of your own providing `outbound` provides it too

@@ -14,8 +14,8 @@ Internal module of `client-assertion`: the client metadata section that holds a 
 - `unreadKeys` (the section, the algorithms taken) → the places (`keys.<n>`) of the written keys none of them reads.
 
 ## Invariants
-- A written key is a public RSA, EC or OKP key for verifying signatures, read by `keys`' rules; written keys and a key set's URL are never both given.
+- A written key is a public RSA, EC or OKP key for verifying signatures, read by `public-keys`' rules; written keys and a key set's URL are never both given.
 - A key set is fetched from its URL's host alone.
 
 ## Depends on
-- `clients` (the section's form), `external-jwt` (a key source), `keys`, `url-setting`, `outbound-policy` (the boot check), `kernel` (the build context)
+- `clients` (the section's form), `external-jwt` (a key source), `public-keys`, `url-setting`, `outbound-policy` (the boot check), `kernel` (the build context)

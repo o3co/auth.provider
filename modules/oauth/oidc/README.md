@@ -47,7 +47,7 @@
 | `groups` | `groups` | `groups` | list of strings |
 
 ## Depends on
-- `kernel`, `keys`, `issuer`, `code-grant`, `claims-selection`, `users` (the attribute names), `subject-attributes`, `authorize` (the hint readers point), `clients` (the sections point), `client-documents` (the copies point)
+- `kernel`, `keys`, `public-keys`, `issuer`, `code-grant`, `claims-selection`, `users` (the attribute names), `subject-attributes`, `authorize` (the hint readers point), `clients` (the sections point), `client-documents` (the copies point)
 
 ## Vocabulary
 - claim table: the fixed rows of scope, claim, attribute and type.

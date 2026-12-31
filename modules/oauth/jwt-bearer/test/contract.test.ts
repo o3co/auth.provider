@@ -1,4 +1,4 @@
-import { verifyAlgorithms } from "@mod/keys";
+import { verifyAlgorithms } from "@mod/public-keys";
 import { expect, it } from "vitest";
 import { algorithms, type SignerKeys, takenAlgorithms } from "../src/contract.ts";
 

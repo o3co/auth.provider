@@ -5,8 +5,8 @@ import {
 	takenAlgorithms,
 } from "@mod/jwt-bearer";
 import { deepFreeze, type Log, Unavailable } from "@mod/kernel";
-import { publicMembers } from "@mod/keys";
 import { jsonObjectOf, type Narrower, type Outbound, postJson } from "@mod/outbound";
+import { publicMembers } from "@mod/public-keys";
 import { z } from "zod";
 
 export interface LookupParts {
