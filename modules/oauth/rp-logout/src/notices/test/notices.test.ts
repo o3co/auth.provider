@@ -25,7 +25,7 @@ const noAnswer = async (): Promise<number> => {
  */
 function noticesFor(
 	answers: (() => Promise<number>)[] = [],
-	more: Partial<Pick<NoticeParts, "share" | "clients" | "keys" | "notifyMs">> = {},
+	more: Partial<Pick<NoticeParts, "share" | "clients" | "keys" | "idTokenAlgOf" | "notifyMs">> = {},
 ) {
 	let now = 1_800_000_000_000;
 	/** Whether the queue refuses to keep an entry, as a full shard does. */
@@ -102,6 +102,7 @@ function noticesFor(
 			},
 		},
 		clients: { find: async () => client },
+		idTokenAlgOf: () => "RS256",
 		issuer: "https://as.example",
 		pending,
 		bodies,
@@ -581,4 +582,28 @@ it("keeps a notice to wait, never counted after, where its count throws", async 
 	const old = noticesFor([unavailable], { share });
 	await old.notices.sweep();
 	expect([asked.length, old.kept(), await old.waits()]).toEqual([2, [], [old.made + retryMs]]);
+});
+
+it("signs the logout token with the algorithm of the client's ID tokens, asked with its record at each try [oidc-bcl-2.6-a]", async () => {
+	const named = ["ES384", "RS256"];
+	const asked: string[] = [];
+	const signed: unknown[] = [];
+	const h = noticesFor([unavailable], {
+		idTokenAlgOf: (client) => {
+			asked.push(client.id);
+			return named[asked.length - 1] ?? "";
+		},
+		keys: {
+			sign: async (_, typ, by) => {
+				signed.push([typ, by]);
+				return "token";
+			},
+		},
+	});
+	await h.enter();
+	await h.notices.sweep();
+	h.advance(retryMs);
+	await h.notices.sweep();
+	expect(asked).toEqual(["app", "app"]);
+	expect(signed).toEqual(named.map((algorithm) => ["logout+jwt", { algorithm }]));
 });
