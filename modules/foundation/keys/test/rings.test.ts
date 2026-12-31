@@ -125,6 +125,11 @@ describe("further rings", () => {
 		const accessByPq = await access.sign({ sub: "a" }, { algorithm: "ML-DSA-65" });
 		expect(await access.verify(accessByPq)).toEqual(unknown);
 		expect((await access.verify(accessByPq, { algorithms })).kind).toBe("valid");
+		for (const algorithm of ["RS256", "ES256"]) {
+			const token = await access.sign({ sub: "a" }, { algorithm });
+			expect(await access.verify(token, { algorithms }), algorithm).toEqual(unknown);
+			expect((await access.verify(token, { algorithms: [algorithm] })).kind).toBe("valid");
+		}
 		for (const [kid, pair] of [
 			["pq-old", made.pqOld],
 			["pq-next", made.pqNext],
@@ -133,6 +138,7 @@ describe("further rings", () => {
 			now = Date.parse(until) - 1;
 			expect((await k.verify(token, "JWT", { algorithms })).kind, kid).toBe("valid");
 			expect(await k.verify(token, "JWT"), kid).toEqual(unknown);
+			expect(await k.verify(token, "JWT", { algorithms: ["RS256"] }), kid).toEqual(unknown);
 			now += 1;
 			expect(await k.verify(token, "JWT", { algorithms }), kid).toEqual(
 				kid === "pq-old"
@@ -151,8 +157,23 @@ describe("further rings", () => {
 		expect(await k.verify(byOld, "JWT", { algorithms: ["ML-DSA-65"] })).toEqual(unknown);
 		expect(await k.verify(byOld, "JWT", { algorithms: ["RS256", "ML-DSA-65"] })).toEqual(unknown);
 		expect((await k.verify(byOld, "JWT", { algorithms: ["ES256"] })).kind).toBe("valid");
+		now = Date.parse(until);
+		expect(await k.verify(byOld, "JWT", { algorithms: ["ES256"] })).toEqual({
+			kind: "invalid",
+			reason: "kid_expired",
+		});
+		now = january;
 		const byMain = await k.sign({ sub: "a" }, "JWT");
 		expect(await k.verify(byMain, "JWT", { algorithms: ["ML-DSA-65"] })).toEqual(unknown);
+	});
+
+	it("stay out where no algorithm is named, though the default ring has a key of theirs", async () => {
+		const { k, access } = await open(both);
+		const byEs = await k.sign({ sub: "a" }, "JWT", { algorithm: "ES256" });
+		expect(await k.verify(byEs, "JWT")).toEqual(unknown);
+		expect((await k.verify(byEs, "JWT", { algorithms: ["ES256"] })).kind).toBe("valid");
+		const accessByEs = await access.sign({ sub: "a" }, { algorithm: "ES256" });
+		expect(await access.verify(accessByEs)).toEqual(unknown);
 	});
 
 	it("never let another ring's key stand for the kid a token names", async () => {
@@ -164,9 +185,12 @@ describe("further rings", () => {
 	});
 
 	it("keep keys' sign and verify off access tokens, an algorithm named or not", async () => {
-		const { k } = await open(both);
-		await expect(k.sign({}, "at+jwt", { algorithm: "ES256" })).rejects.toThrow(TypeError);
-		await expect(k.verify("t", "at+jwt", { algorithms: ["ES256"] })).rejects.toThrow(TypeError);
+		const { k, access } = await open(both);
+		const token = await access.sign({ sub: "a" }, { algorithm: "ES256" });
+		for (const typ of ["at+jwt", "AT+JWT", "application/at+jwt", "Application/AT+JWT"]) {
+			await expect(k.sign({}, typ, { algorithm: "ES256" }), typ).rejects.toThrow(TypeError);
+			await expect(k.verify(token, typ, { algorithms: ["ES256"] }), typ).rejects.toThrow(TypeError);
+		}
 	});
 
 	it("are published in the one key set, their ended keys left out, beside a default ring of HMAC too", async () => {
@@ -179,7 +203,8 @@ describe("further rings", () => {
 			const { keys: found = [] } = (await response.json()) as { keys?: Record<string, unknown>[] };
 			await stop();
 			stop = async () => {};
-			expect(found.some((key) => "d" in key || "priv" in key || "k" in key)).toBe(false);
+			const secret = ["d", "p", "q", "dp", "dq", "qi", "oth", "priv", "k"];
+			expect(found.flatMap(Object.keys).filter((member) => secret.includes(member))).toEqual([]);
 			return found.map((key) => `${key.kid} ${key.alg}`);
 		};
 		const pqKeys = ["pq ML-DSA-65", "pq-old ML-DSA-65", "pq-next ML-DSA-65"];
@@ -205,6 +230,13 @@ describe("further rings", () => {
 			],
 			"the default ring's previous kid": [
 				withRing({ ...pq, next: { ...pq.next, kid: "es-old" } }),
+				"keys.rings.pq",
+			],
+			"the default ring's next kid": [
+				{
+					...withRing({ ...pq, signing: { ...pq.signing, kid: "main-next" } }),
+					next: { kid: "main-next", alg: "ES256", "public-key": pub(made.p256.publicKey) },
+				},
 				"keys.rings.pq",
 			],
 			"a kid twice in the ring": [
@@ -235,6 +267,13 @@ describe("further rings", () => {
 			"a next key of another set": [
 				withRing({ ...pq, next: { kid: "n", "public-key": pub(made.p256.publicKey) } }),
 				"keys.rings.pq.next.public-key",
+			],
+			"a previous key of another algorithm": [
+				withRing({
+					...pq,
+					previous: [{ kid: "n", "public-key": pub(made.p256Old.publicKey), "expires-at": until }],
+				}),
+				"keys.rings.pq.previous.0.public-key",
 			],
 			"a previous key that is none": [
 				withRing({ ...pq, previous: [{ kid: "n", "public-key": "x", "expires-at": until }] }),
