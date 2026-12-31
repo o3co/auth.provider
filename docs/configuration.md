@@ -124,6 +124,16 @@ From `@mod/device-grant`.
 | `device-grant.requests` | integer (1–100000) | `60` |  |  |  | Device authorization requests per source in each window. |
 | `device-grant.window` | string | `1m` |  |  |  | The window `requests` is counted over, from `1s` to `1d` in whole seconds. |
 
+## device-passkeys
+
+From `@mod/device-passkeys`.
+
+| Key | Type | Default | Required | Variable | Example | Description |
+|---|---|---|---|---|---|---|
+| `device-passkeys.issuers` | list of string |  | yes |  | `["https://devices.example.invalid"]` | The issuers whose signers are devices, each one of `jwt-bearer.issuers` with linked subjects and keys contributed. The ledger answers `hardware` only for keys it checked, and never two devices' keys for one signer. |
+| `device-passkeys.proof-lifetime` | string | `60s` |  |  |  | How long a device proof may live, from its `iat` to its `exp`, from `10s` to `5m` in whole seconds. An issuer's own `max-assertion-lifetime` narrows it. |
+| `device-passkeys.hwk-requires-user-verification` | boolean | `true` |  |  |  | Whether a login is device-bound, `hwk` in its amr, only where the passkey verified its user. With `false`, a passkey used without it counts too, which every start warns of. |
+
 ## dpop
 
 From `@mod/dpop`.

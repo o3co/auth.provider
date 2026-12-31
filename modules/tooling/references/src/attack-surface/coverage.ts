@@ -168,6 +168,11 @@ export const coverage: Coverage = {
 				"`discouraged`: the authenticator is not asked to verify its user, so whoever holds it passes",
 		},
 		{
+			key: "device-passkeys.hwk-requires-user-verification",
+			weakens:
+				"`false`: a login says `hwk` though its passkey did not verify the user, so whoever holds the unlocked device passes; warned at every start",
+		},
+		{
 			key: "acr.values",
 			weakens:
 				"an acr met by a weak amr set: a login with only that is taken for the acr, so a step-up asking it asks no more",
@@ -445,6 +450,10 @@ export const coverage: Coverage = {
 		{
 			key: "jwt-bearer.issuers.<i>.issuer",
 			why: "the issuer an assertion's `iss` is matched with, never fetched; its keys come from `jwks-uri`",
+		},
+		{
+			key: "device-passkeys.issuers",
+			why: "names of `jwt-bearer.issuers`' entries, none reached",
 		},
 		{
 			key: "clients-cimd.allow-any-host",

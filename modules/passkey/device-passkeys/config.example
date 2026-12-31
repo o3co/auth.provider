@@ -1,0 +1,3 @@
+device-passkeys {
+	issuers = ["https://devices.example.invalid"]
+}
