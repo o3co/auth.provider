@@ -174,7 +174,7 @@ To shorten a delay: shorten `tokens.access-token-lifetime`, compose `subject-tok
   - Making the proxy strip or overwrite `X-Forwarded-For`, the forwarded scheme and the client-certificate header that clients send.
   - Bounding upload rates and connections per client in front. The app bounds a request's headers and the whole request (`http.headers-timeout`, `http.request-timeout`) and the connections it holds (`http.max-connections`), all clients together.
   - Synchronizing host clocks.
-  - Accepting that RP-initiated logout with a recent `id_token_hint` closes without asking the session the browser holds, where the hint names that session.
+  - Accepting that RP-initiated logout with a recent `id_token_hint` closes without asking the session the browser holds, where the hint names that session. Such a hint is taken under any algorithm `oidc.id-token-algorithms` lists, so whoever can forge under the weakest of them can log a browser out whose session's handle they know.
   - The [runbook's list](runbook.md#before-you-deploy) of what the deployment must provide.
 
 ## Browsers: sessions, cookies and CSRF
@@ -351,6 +351,7 @@ A space that keeps a digest over an input including a random or per-request valu
 - **Left to you:**
   - Rotating keys as the [runbook](runbook.md#rotating-the-signing-key) describes.
   - Writing `oidc.id-token-alg` other than `RS256`, with a `keys.signing` key of that algorithm. The metadata then lists no `RS256` (OpenID Connect Discovery 1.0 §3), and a relying party that registered no algorithm, and so expects `RS256`, gets ID tokens signed with yours; each start warns `oidc.id_token_alg_not_rs256`.
+  - Listing in `oidc.id-token-algorithms` the algorithms clients may choose for their ID tokens: a client whose record comes from its own metadata document chooses among them too. A ring left out of the list signs no ID token.
   - Signing with EdDSA or ES256: elliptic curves under 384 bits are being withdrawn from signing, and each start warns `keys.signing_algorithm_deprecated`.
   - The strength of a sealing of your own, contributed to `upstream-handoff`'s `handoffSealing` in place of `upstream-handoff-seal`.
   - Retiring a sealing key only after a `reseal` run that exited 0, as the [runbook](runbook.md#rotating-the-sealing-key) describes. A value a removed key still sealed becomes unavailable until the key is put back.
