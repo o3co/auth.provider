@@ -15,6 +15,7 @@ import {
 	Unavailable,
 } from "@mod/kernel";
 import { quietRuntime, recordingLog, takesUnused, unavailableSwitch } from "@mod/kernel/testing";
+import { thumbprint } from "@mod/public-keys";
 import { type RateLimit, rateLimit } from "@mod/rate-limit";
 import { rateLimitStandIn } from "@mod/rate-limit/testing";
 import { memoryRecords } from "@mod/records/testing";
@@ -195,6 +196,17 @@ describe("dpop", () => {
 		expect(read).toMatchObject({
 			binding: { confirmation: await calculateJwkThumbprint(await exportJWK(holder.publicKey)) },
 		});
+	});
+
+	it("tells its proof is of the key proved, by public-keys' thumbprint, and of no other", async () => {
+		const token = await serve();
+		const read = await token(await proof());
+		const binding = read.kind === "bound" ? read.binding : undefined;
+		const other = generateKeyPairSync("ec", { namedCurve: "P-256" }).publicKey;
+		const b = token.app.get(senderBinding);
+		expect(b.provesKeys()).toBe(true);
+		expect(b.provesKey(binding, await thumbprint(holder.publicKey))).toBe(true);
+		expect(b.provesKey(binding, await thumbprint(other))).toBe(false);
 	});
 
 	it("takes htu from the issuer's origin and the request's path", async () => {
