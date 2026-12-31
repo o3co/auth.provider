@@ -21,6 +21,12 @@ export const section = z.strictObject({
 		.describe(
 			"Whether a login is device-bound, `hwk` in its amr, only where the passkey verified its user. With `false`, a passkey used without it counts too, which every start warns of.",
 		),
+	"second-factors": z
+		.enum(["gated", "none"])
+		.prefault("gated")
+		.describe(
+			"`gated`: one module tells whether a subject holds a second factor that counts, as `device-passkeys-mfa` does beside `mfa`, and boot is refused without it. `none`: the app keeps no second factors. Every start warns of it, since in an app that does keep them, every subject would be taken as holding none.",
+		),
 });
 
 export type Settings = z.output<typeof section>;

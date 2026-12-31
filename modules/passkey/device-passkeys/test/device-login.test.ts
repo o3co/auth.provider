@@ -96,7 +96,7 @@ async function serve(
 				evidence: await c.collect(passkeyEvidence),
 				types: await c.collect(signerProofTypes),
 			})),
-			...(given.readings ?? []).map((declaredBy) =>
+			...(given.readings ?? ["one"]).map((declaredBy) =>
 				m.contribute(secondFactorHolding).by(() => ({
 					declaredBy,
 					held: async (subject) => {
@@ -316,7 +316,7 @@ describe("the section", () => {
 				reason: "a device proof needs a sender binding that proves a key: compose dpop",
 			},
 			{
-				where: "device-passkeys",
+				where: "device-passkeys.second-factors",
 				reason: "more than one module tells who holds a second factor: one, two",
 			},
 		]);
@@ -332,13 +332,37 @@ describe("the section", () => {
 		expect(first?.where).toBe(`device-passkeys.${key}`);
 	});
 
-	it("refuses boot where no binding proves a key alone, and on two readings of second factors alone", async () => {
-		expect(await refusalsOf(serve({}, { provesKeys: false }))).toHaveLength(1);
-		expect(await refusalsOf(serve({}, { readings: ["one", "two"] }))).toHaveLength(1);
+	it("refuses boot where no binding proves a key", async () => {
+		expect(await refusalsOf(serve({}, { provesKeys: false }))).toEqual([
+			expect.objectContaining({ where: "device-passkeys" }),
+		]);
 	});
 
-	it("takes one that tells who holds a second factor, and asks it nothing at a login", async () => {
-		const s = await serve({}, { readings: ["one"] });
+	it.each<[string, Record<string, unknown>, readonly string[], RegExp]>([
+		["no module tells who holds one, the bridge to compose named", {}, [], /device-passkeys-mfa/],
+		["none does, with gated written", { "second-factors": "gated" }, [], /device-passkeys-mfa/],
+		["two tell, naming both", {}, ["one", "two"], /one, two/],
+		[
+			"one tells though the section says none are kept",
+			{ "second-factors": "none" },
+			["one"],
+			/one/,
+		],
+	])("refuses boot on second factors where %s", async (_, section, readings, reason) => {
+		expect(await refusalsOf(serve(section, { readings }))).toEqual([
+			{ where: "device-passkeys.second-factors", reason: expect.stringMatching(reason) },
+		]);
+	});
+
+	it("takes a section that says no second factors are kept, and warns at every start", async () => {
+		for (let start = 0; start < 2; start++) {
+			const s = await serve({ "second-factors": "none" }, { readings: [] });
+			expect(s.warned).toEqual(["device-passkeys.second_factors_unread"]);
+		}
+	});
+
+	it("asks who holds a second factor of no login", async () => {
+		const s = await serve();
 		expect(await s.judge()).toEqual({ kind: "adds", amr: ["hwk"] });
 		expect(s.held).toEqual([]);
 	});

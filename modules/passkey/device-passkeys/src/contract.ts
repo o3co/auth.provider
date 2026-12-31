@@ -11,7 +11,7 @@ export interface SecondFactorHolding {
 	held(subject: string): Promise<boolean>;
 }
 
-/** Counted by device-passkeys: one at most, so that no other reading stands in for it. */
+/** Counted by device-passkeys: one, or none where its section says the app keeps no second factors. */
 export const secondFactorHolding = extensionPoint<SecondFactorHolding>(
 	"device-passkeys.second-factor-holding",
 	{ multiplicity: "many" },
