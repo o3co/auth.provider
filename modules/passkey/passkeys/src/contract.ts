@@ -11,6 +11,15 @@ export interface Requester {
 	readonly id: string;
 }
 
+/**
+ * Through whom a passkey was registered: the registering module, by its own name, and an id of its
+ * own. Kept with the passkey as given, compared whole and never interpreted.
+ */
+export interface Registrar {
+	readonly by: string;
+	readonly id: string;
+}
+
 /** Assertions by the discoverable passkeys this package keeps. Throws Unavailable when the store cannot tell. */
 export interface Passkeys {
 	/** The same for everyone: reads nothing and lists no credential. Only `requester` redeems it. */
@@ -27,6 +36,11 @@ export interface Passkeys {
 				readonly challengedAt: number;
 				readonly userVerified: boolean;
 				readonly backupEligible: boolean;
+				/** The challenge answered, and the passkey's credential id, both in canonical form. */
+				readonly challenge: string;
+				readonly credentialId: string;
+				/** Through whom the passkey was registered; none where it was registered through none. */
+				readonly registrar?: Registrar;
 		  }
 		| {
 				readonly kind: "refused";
@@ -48,18 +62,24 @@ export type RegistrationRefusal =
 
 /** Passkeys for a subject the caller vouches for, each answering a challenge made for it, once. Throws Unavailable when the store cannot tell. */
 export interface Registrations {
-	/** Options for a new passkey of `subject`, excluding its own; its first options make its user handle. */
-	creation(subject: string): Promise<{ readonly options: unknown }>;
+	/**
+	 * Options for a new passkey of `subject`, excluding its own; its first options make its user
+	 * handle. The challenge made for a `registrar` is redeemed with that one alone, and one made for
+	 * none with none.
+	 */
+	creation(subject: string, registrar?: Registrar): Promise<{ readonly options: unknown }>;
 	/**
 	 * `admitted` is asked with when the challenge was made, before the passkey is written, then once
 	 * again after it is written and listed: on `false` or a throw, nothing of it stays usable
-	 * (`revoked`, or the throw passed on).
+	 * (`revoked`, or the throw passed on). `registrar` is the one its options were made for, or none as
+	 * they were, kept with the passkey; any other is `no-challenge`.
 	 */
 	register(
 		subject: string,
 		response: unknown,
 		nickname?: string,
 		admitted?: (challengedAt: number) => Promise<boolean>,
+		registrar?: Registrar,
 	): Promise<
 		| {
 				readonly kind: "registered";

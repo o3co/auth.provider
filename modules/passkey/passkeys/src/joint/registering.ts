@@ -1,4 +1,5 @@
 import { type Credential, credentialOf } from "@mod/webauthn";
+import type { Registrar } from "../contract.ts";
 import type { KeptRecords } from "../records/records.ts";
 import {
 	broken,
@@ -30,16 +31,19 @@ export function registeringWith(
 			max: number,
 			nickname: string | undefined,
 			written: string,
+			registrar?: Registrar,
 		): Promise<"written" | "conflict" | "full" | "malformed"> => {
 			// Only what reads back: a record no read can take would make every later use unavailable.
-			if (!credentialOf(credential)) return "malformed";
-			const { id, userHandle, ...rest } = credential;
+			const kept = credentialOf(credential);
+			if (!kept) return "malformed";
+			const { id, userHandle, ...rest } = kept;
 			if ((await holder(subject))?.handle !== userHandle) return "malformed";
 			const record = stored({
 				v: 2,
 				subject,
 				...rest,
 				...(nickname ? { nickname } : {}),
+				...(registrar ? { registrar } : {}),
 				at: now(),
 				pending: true,
 				token: written,

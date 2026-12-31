@@ -1,14 +1,15 @@
 import { Unavailable } from "@mod/kernel";
 import { isCanonical } from "@mod/webauthn";
 import { z } from "zod";
+import type { Registrar } from "../contract.ts";
 import type { ChallengeStore, RegistrationChallengeStore, StoredChallenge } from "../store.ts";
 
 /**
- * What a challenge was made for: a subject's registration, or an assertion by anyone, redeemed by who
- * asked (`by`) with the same id (kept as its digest, `requester`).
+ * What a challenge was made for: a subject's registration, through a registrar or none, or an
+ * assertion by anyone, redeemed by who asked (`by`) with the same id (kept as its digest, `requester`).
  */
 export type Purpose =
-	| { readonly kind: "registration"; readonly subject: string }
+	| { readonly kind: "registration"; readonly subject: string; readonly registrar?: Registrar }
 	| { readonly kind: "assertion"; readonly by: string; readonly requester: string };
 
 /** A purpose as taken: an assertion kept as format 1, as 0.18 opened it, names no asker. */
@@ -18,7 +19,8 @@ export type Opened =
 
 const storedChallenge = (value: object) => value as unknown as StoredChallenge;
 const taken = storedChallenge({ v: 2, taken: true });
-// Format 2 is written; format 1, the one before, is still read.
+// Format 2 is written, and format 3 for a registrar's, which a host reading only format 2 takes for
+// none rather than for one made for no registrar. Format 1, the one before, is still read.
 const openedShape = z.union([
 	z.object({
 		v: z.literal(2),
@@ -37,6 +39,13 @@ const openedShape = z.union([
 		v: z.literal(2),
 		kind: z.literal("registration"),
 		subject: z.string(),
+		at: z.number(),
+	}),
+	z.object({
+		v: z.literal(3),
+		kind: z.literal("registration"),
+		subject: z.string(),
+		registrar: z.object({ by: z.string(), id: z.string() }),
 		at: z.number(),
 	}),
 	z.object({
@@ -62,7 +71,8 @@ export function keptChallenges(
 ) {
 	return {
 		open: async (challenge: string, purpose: Purpose): Promise<void> => {
-			const record = storedChallenge({ v: 2, ...purpose, at: now() });
+			const v = purpose.kind === "registration" && purpose.registrar ? 3 : 2;
+			const record = storedChallenge({ v, ...purpose, at: now() });
 			const opened =
 				registrations && purpose.kind === "registration"
 					? await registrations.open(challenge, record, lifetimeMs, purpose.subject)
