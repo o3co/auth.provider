@@ -1,7 +1,7 @@
 import { typOf } from "@mod/external-jwt";
 import type { BuildContext } from "@mod/kernel";
 import { decodeProtectedHeader } from "jose";
-import { signerProofTypes } from "../contract.ts";
+import { type SignerProofType, signerProofTypes } from "../contract.ts";
 import { idJagTyp } from "../id-jag/id-jag.ts";
 
 /** The types a proof cannot have: a plain JWT's, an access token's (RFC 9068), an ID-JAG's, none. */
@@ -18,10 +18,13 @@ export interface DeclaredTypes {
 /** What `proofTypesIn` and `declaredTypesIn` take from the build context. */
 export const proofTypesTakes = [signerProofTypes] as const;
 
-export async function declaredTypesIn(c: BuildContext<unknown>): Promise<DeclaredTypes> {
-	const types = new Set((await c.collect(signerProofTypes)).map(({ typ }) => typOf({ typ })));
+const typesOf = (declared: readonly SignerProofType[]): DeclaredTypes => {
+	const types = new Set(declared.map(({ typ }) => typOf({ typ })));
 	return { has: (typ) => types.has(typOf({ typ })) };
-}
+};
+
+export const declaredTypesIn = async (c: BuildContext<unknown>): Promise<DeclaredTypes> =>
+	typesOf(await c.collect(signerProofTypes));
 
 /** What tells a proof from an assertion, or why boot is refused. */
 export async function proofTypesIn(c: BuildContext<unknown>): Promise<
@@ -40,7 +43,8 @@ export async function proofTypesIn(c: BuildContext<unknown>): Promise<
 		}));
 		return { kind: "refused", refusals };
 	}
-	const types = await declaredTypesIn(c);
+	if (declared.length === 0) return { kind: "types", names: () => false };
+	const types = typesOf(declared);
 	const names = (assertion: string) => {
 		try {
 			const { typ } = decodeProtectedHeader(assertion);

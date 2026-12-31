@@ -16,13 +16,13 @@ Internal module of `jwt-bearer`: the JWTs a trusted issuer's signers sign for an
 ## Invariants
 - Types are compared as `external-jwt`'s `typOf` reads them: without case, parameters, the space around them or `application/`. One is read unverified only to refuse.
 - Boot is refused on a declared type that is empty, a plain JWT's (`JWT`), an access token's (`at+jwt`) or an ID-JAG's, and on one declared twice: the grant would take none of its own.
-- A proof is checked only for a declared type, another throwing a TypeError: what is verified here, the grant never takes.
-- Signers can prove where their entry is `linked`, takes no profile, and has its keys contributed, each signer's own (`perSigner`) or named by its thumbprint.
-- A proof is held to all that its entry holds an assertion to (algorithms, lifetime, skew, conditions, the linked subject, the `sessions` boundary by the section's skew), and to more: the type asked, the caller's lifetime where shorter, this server's issuer as its one audience, and an `iat`. Its `jti` is not read, and nothing is written.
+- A proof is checked only for a declared type, another throwing a TypeError, as a longest life that is no number above 0 does: what is verified here, the grant never takes.
+- Signers can prove where their entry is `linked`, is of the `rfc7523` profile, and has its keys contributed, each signer's own (`perSigner`) or named by its thumbprint.
+- A proof is held to its entry's algorithms, lifetime, skew and conditions, to its linked subject and that subject's `sessions` boundary by the section's skew, as an assertion is, and to more: the type asked, the caller's lifetime where shorter, this server's issuer as its one audience, and an `iat`. Its `jti` is not read, and nothing is written.
 - With `holds`, only the keys it takes can verify, and none taken is a refusal, never all.
 - An entry's `client` binds a proof only where the caller names a client.
 - A refusal before the signature holds is `untrusted signer`, as an assertion's.
-- Keys are asked anew for each proof.
+- Keys are asked anew for each proof, and for none of another type than the one asked.
 
 ## Depends on
 - `external-jwt`, `issuer`, `kernel` (the build context), `subject-revocation`; the package's contract, `signers`, `assertion`, `clientless`, `conditions`, `id-jag` (its type), `issuers` and `policy`

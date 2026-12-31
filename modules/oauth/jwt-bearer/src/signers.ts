@@ -57,13 +57,14 @@ export function fetchedSigners(jwt: ExternalJwt, jwks: JwksSource, policy: Polic
 	return { thumbprint: false, verifierFor: async () => verifier };
 }
 
+type SignerKeysAnswer = Extract<Awaited<ReturnType<SignerKeys["keysOf"]>>, { kind: "keys" }>;
+
 const taken = (given: unknown): given is readonly SignerAlgorithm[] =>
 	Array.isArray(given) && given.every((a) => (takenAlgorithms as readonly unknown[]).includes(a));
 
 /**
  * The verifier over the keys a module contributes for a signer, the subject checked against the
- * verified one, and whether the answer tells they are in hardware; none where it has none to verify
- * with. With `holds`, only keys it takes by their thumbprint.
+ * verified one, and the answer they came in; none where it has none to verify with. With `holds`, only keys it takes by their thumbprint.
  */
 export async function contributedKeys(
 	jwt: ExternalJwt,
@@ -72,7 +73,7 @@ export async function contributedKeys(
 	thumbprint: boolean,
 	{ lookup, expectedSub, kid }: Signer,
 	holds?: (thumbprint: string) => boolean,
-): Promise<{ readonly verifier: Verifier; readonly hardware: boolean } | undefined> {
+): Promise<{ readonly verifier: Verifier; readonly answer: SignerKeysAnswer } | undefined> {
 	const asked = async () => {
 		try {
 			return await keys.keysOf({ subject: lookup, ...(kid === undefined ? {} : { kid }) });
@@ -97,7 +98,7 @@ export async function contributedKeys(
 	if (chosen.length === 0 || both.length === 0) return undefined;
 	const expect = { ...policy.expect, sub: expectedSub };
 	const verifier = jwt.verifierOf({ inline: chosen }, { ...policy, algorithms: both, expect });
-	return { verifier, hardware: answer.hardware === true };
+	return { verifier, answer };
 }
 
 /** Keys a module contributes, asked for each assertion. */

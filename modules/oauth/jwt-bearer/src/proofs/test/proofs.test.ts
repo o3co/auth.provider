@@ -14,8 +14,9 @@ import { quietRuntime } from "@mod/kernel/testing";
 import outboundModule from "@mod/outbound/module";
 import { thumbprint } from "@mod/public-keys";
 import secretHashModule from "@mod/secret-hash/module";
+import { type SenderBindings, senderBinding } from "@mod/sender-binding";
 import { simulatedStore } from "@mod/store/testing";
-import { revocations } from "@mod/subject-revocation";
+import { type Revocations, revocations } from "@mod/subject-revocation";
 import { subjectRevocationStandIn } from "@mod/subject-revocation/testing";
 import { tlsOptionsForTests } from "@mod/tls-options/testing";
 import { tokenEndpointLocation } from "@mod/token-endpoint";
@@ -48,11 +49,18 @@ type Answer = Awaited<ReturnType<SignerKeys["keysOf"]>>;
 type Ask = Parameters<SignerProofs["verify"]>[1];
 const linked = { issuer: devices, subject: "linked", upstream: "devices" };
 
+/** The boundaries as a test answers them. */
+const boundariesOf = (given: Revocations) =>
+	defineModule({ name: "boundaries", replicaSafe: false, takes: [] }, (m) => [
+		m.provide(revocations).by(() => given),
+	]);
+
 async function serve(
 	given: {
 		readonly entry?: Record<string, unknown>;
 		readonly more?: readonly Record<string, unknown>[];
 		readonly perSigner?: boolean;
+		readonly boundaries?: Revocations;
 	} = {},
 ) {
 	const state = {
@@ -71,6 +79,10 @@ async function serve(
 			},
 		})),
 		m.contribute(signerProofTypes).by(() => ({ typ })),
+		// What an ID-JAG entry needs composed.
+		m
+			.provide(senderBinding)
+			.by(() => ({ tokenTypeOf: () => "DPoP" }) as Partial<SenderBindings> as SenderBindings),
 		m.contribute(linkedSubjects).by(() => ({
 			declaredBy: "parts",
 			subjectOf: async (upstream, sub) => {
@@ -93,10 +105,9 @@ async function serve(
 			})),
 		),
 	]);
-	const entries = [
-		{ ...linked, ...given.entry },
-		{ ...linked, issuer: phones, upstream: "phones" },
-	];
+	const other = { ...linked, issuer: phones, upstream: "phones" };
+	const named = (given.more ?? []).some((entry) => entry.issuer === phones);
+	const entries = [{ ...linked, ...given.entry }, ...(named ? [] : [other])];
 	const app = await assemble({
 		modules: [
 			http,
@@ -111,7 +122,7 @@ async function serve(
 			tlsOptionsForTests,
 			externalJwtModule,
 			simulatedStore().module,
-			subjectRevocationStandIn,
+			given.boundaries ? boundariesOf(given.boundaries) : subjectRevocationStandIn,
 			jwtBearer,
 			parts,
 		],
@@ -235,12 +246,35 @@ describe("a signer's proof", () => {
 		expect(await s.verify(await proof({ ...brief, sub: "tablet-1" }))).toMatchObject({
 			reason: "assertion does not meet its issuer's conditions",
 		});
+		// Its subject was never asked for.
+		expect(s.state.asked).not.toContainEqual(["devices", "tablet-1"]);
 		expect(await s.verify(await proof(brief))).toMatchObject({ kind: "proved" });
 		s.state.subject = undefined;
 		expect(await s.verify(await proof(brief))).toMatchObject({ reason: "unknown subject" });
-		s.state.subject = "alice";
-		await s.app.get(revocations).record("alice");
-		expect(await s.verify(await proof(brief))).toMatchObject({ reason: "assertion revoked" });
+	});
+
+	it("is refused at or before its subject's sessions boundary, widened by the section's skew and not its entry's", async () => {
+		const compared: unknown[][] = [];
+		const boundaries: Revocations = {
+			record: async () => ({ complete: true }),
+			compare: async (...asked) => {
+				compared.push(asked);
+				return "revoked";
+			},
+		};
+		const s = await serve({ entry: { "clock-skew": "5s" }, boundaries });
+		const past = { iat: seconds - 10, exp: seconds + 30 };
+		expect(await s.verify(await proof(past))).toMatchObject({ reason: "assertion revoked" });
+		// Made ahead of this host's clock, within the skew, it counts as made now.
+		const ahead = { iat: seconds + 4, exp: seconds + 30 };
+		expect(await s.verify(await proof(ahead))).toMatchObject({ reason: "assertion revoked" });
+		expect(compared).toEqual([
+			["alice", now - 10_000, "sessions", 30_000],
+			["alice", now, "sessions", 30_000],
+		]);
+		// Its entry's narrower skew is what its times are held to.
+		const late = { iat: seconds - 60, exp: seconds - 6 };
+		expect(await s.verify(await proof(late))).toMatchObject({ reason: "expired" });
 	});
 
 	it("is verified only by a key the caller holds to, none held never read as all", async () => {
@@ -256,6 +290,9 @@ describe("a signer's proof", () => {
 		expect(await s.verify(await proof(), { holds })).toMatchObject({ kind: "proved" });
 		expect(seen).toEqual([own, await thumbprint(second.jwk)]);
 		expect(await s.verify(await proof({}, {}, second), { holds })).toEqual(untrusted);
+		// One key, which alone would verify it.
+		s.state.answer = { kind: "keys", keys: [signer.jwk], algorithms: ["EdDSA"] };
+		expect(await s.verify(await proof())).toMatchObject({ kind: "proved" });
 		expect(await s.verify(await proof(), { holds: () => false })).toEqual(untrusted);
 	});
 
@@ -285,13 +322,49 @@ describe("a signer's proof", () => {
 			signer: own,
 		});
 		expect(await s.verify(await proof())).toEqual(untrusted);
+		// A thumbprint of the right shape that is another key's.
+		const other = `urn:device:${await thumbprint(second.jwk)}`;
+		expect(await s.verify(await proof({ iss: other, sub: other }))).toEqual(untrusted);
+	});
+
+	it("is taken under the algorithms its entry and the answer both take", async () => {
+		const s = await serve({ entry: { algorithms: ["ES256"] } });
+		expect(await s.verify(await proof())).toEqual(untrusted);
+		const other = await serve();
+		other.state.answer = { kind: "keys", keys: [signer.jwk], algorithms: ["ES256"] };
+		expect(await other.verify(await proof())).toEqual(untrusted);
 	});
 
 	it("is unavailable where the keys, the subject or the boundary cannot be told", async () => {
-		const s = await serve();
+		let lost = false;
+		const boundaries: Revocations = {
+			record: async () => ({ complete: true }),
+			compare: async () => {
+				if (lost) throw new Unavailable("subject-revocation");
+				return "valid";
+			},
+		};
+		const s = await serve({ boundaries });
 		for (const down of ["keys", "subjects"] as const) {
 			s.state.down = down;
 			await expect(s.verify(await proof()), down).rejects.toSatisfy(isUnavailable);
+		}
+		s.state.down = undefined;
+		expect(await s.verify(await proof())).toMatchObject({ kind: "proved" });
+		lost = true;
+		await expect(s.verify(await proof())).rejects.toSatisfy(isUnavailable);
+	});
+
+	it("asks for no key where it is of another type than the one asked", async () => {
+		const s = await serve();
+		s.state.down = "keys";
+		expect(await s.verify(await proof({}, { typ: "other+jwt" }))).toEqual(untrusted);
+	});
+
+	it("throws for a longest life that is no number above 0, which would lift its entry's own", async () => {
+		const s = await serve({ entry: { "max-assertion-lifetime": "20s" } });
+		for (const maxLifetimeMs of [Number.NaN, 0, -1]) {
+			await expect(s.verify(await proof(), { maxLifetimeMs })).rejects.toThrow(TypeError);
 		}
 	});
 
@@ -332,6 +405,7 @@ describe("the entries whose signers can prove", () => {
 					upstream: "fetched",
 					"jwks-uri": "https://fetched.example/keys",
 				},
+				{ issuer: phones, subject: "linked", upstream: "phones", profile: "id-jag" },
 			],
 			entry: { subject: "as-is", upstream: undefined },
 		});
@@ -339,6 +413,7 @@ describe("the entries whose signers can prove", () => {
 			"https://written.example": "its keys are not contributed",
 			"https://fetched.example": "its keys are not contributed",
 			[devices]: "its subject is not linked",
+			[phones]: "its assertions are ID-JAGs",
 			"https://unknown.example": "no trusted issuer has this name",
 		};
 		for (const [entry, reason] of Object.entries(reasons)) {

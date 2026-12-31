@@ -85,7 +85,7 @@ export interface SignerProofAsk {
 	readonly typ: string;
 	/** The trusted issuers whose signers may prove it. */
 	readonly entries: readonly string[];
-	/** The longest it may live; an issuer's own shorter one narrows it. */
+	/** The longest it may live, more than 0; an issuer's own shorter one narrows it. */
 	readonly maxLifetimeMs: number;
 	/**
 	 * Which of the signer's keys may verify it, by JWK thumbprint as `public-keys`' `thumbprint`

@@ -1,4 +1,4 @@
-import { type ExternalJwt, externalJwt, type Policy } from "@mod/external-jwt";
+import { type ExternalJwt, externalJwt, type Policy, typOf } from "@mod/external-jwt";
 import { issuer } from "@mod/issuer";
 import { type BuildContext, Unavailable } from "@mod/kernel";
 import { type Revocations, revocations } from "@mod/subject-revocation";
@@ -79,8 +79,12 @@ export function signerProofsWith(p: ProofParts): SignerProofs {
 		verify: async (proof, { typ, entries, maxLifetimeMs, holds, client }) => {
 			// Undeclared, the grant would take the same JWT as an assertion.
 			if (!p.declared.has(typ)) throw new TypeError("jwt-bearer: a proof's type not declared");
+			// Compared with a number that is none, no lifetime would be too long.
+			if (!(maxLifetimeMs > 0)) throw new TypeError("jwt-bearer: a proof's longest life not told");
 			const named = signerOf(proof, proving, selfIssued);
 			if (named === undefined || !entries.includes(named.entry)) return untrusted;
+			// Before its keys are asked for: a JWT of another type is none of the caller's.
+			if (named.typ !== typOf({ typ })) return untrusted;
 			const { entry, upstream, keys, resolver, thumbprint } = named.of;
 			const own = p.policyOf(entry);
 			const longest = Math.min(maxLifetimeMs, own.maxLifetimeMs ?? maxLifetimeMs);
@@ -106,7 +110,7 @@ export function signerProofsWith(p: ProofParts): SignerProofs {
 			const madeAt = Math.min(claims.iat * 1000, p.now());
 			const boundary = await p.boundaries.compare(subject, madeAt, "sessions", p.skewMs);
 			if (boundary === "revoked") return invalid("assertion revoked");
-			const { hardware } = found;
+			const hardware = found.answer.hardware === true;
 			return { kind: "proved", entry: named.entry, signer, subject, hardware, claims };
 		},
 	};

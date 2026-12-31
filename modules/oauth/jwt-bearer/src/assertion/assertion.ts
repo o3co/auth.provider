@@ -72,6 +72,8 @@ export interface NamedSigner<T> {
 	readonly of: T;
 	/** The `iss` as sent. */
 	readonly sentIssuer: string;
+	/** Its header's type, as `typOf` reads one. */
+	readonly typ: string | undefined;
 	readonly signer: Signer;
 }
 
@@ -81,10 +83,11 @@ export function signerOf<T extends { readonly thumbprint: boolean }>(
 	trusted: ReadonlyMap<string, T>,
 	prefixes: readonly SelfIssued[],
 ): NamedSigner<T> | undefined {
-	let named: { readonly iss: unknown; readonly sub: unknown; readonly kid: unknown };
+	let named: Readonly<Record<"iss" | "sub" | "kid" | "typ", unknown>>;
 	try {
 		const { iss, sub } = decodeJwt(jwt);
-		named = { iss, sub, kid: decodeProtectedHeader(jwt).kid };
+		const header = decodeProtectedHeader(jwt);
+		named = { iss, sub, kid: header.kid, typ: typOf(header) };
 	} catch {
 		// Not read as a JWT: refused as any other before the signature.
 		return undefined;
@@ -103,26 +106,13 @@ export function signerOf<T extends { readonly thumbprint: boolean }>(
 	if (own ? sub !== sentIssuer : of.thumbprint && !isThumbprint(sub)) return undefined;
 	// The signer as each use reads it: asked for, expected in the signature, and stood for.
 	const lookup = own ? own.thumbprint : sub;
-	return {
-		entry,
-		of,
-		sentIssuer,
-		signer: { lookup, expectedSub: sub, kid: kid as string | undefined },
-	};
+	const signer = { lookup, expectedSub: sub, kid: kid as string | undefined };
+	return { entry, of, sentIssuer, typ: named.typ as string | undefined, signer };
 }
 
 /** Why a JWT the verifier found invalid is refused: in words of its own only once the signature held. */
 export const reasonOf = (verified: { readonly reason: Reason; readonly signed?: true }): string =>
 	verified.signed ? said[verified.reason] : "untrusted signer";
-
-/** An access token (RFC 9068) is no assertion, whoever signed it and whatever its aud names. */
-const isAccessToken = (jwt: string) => {
-	try {
-		return typOf(decodeProtectedHeader(jwt)) === "at+jwt";
-	} catch {
-		return false;
-	}
-};
 
 /**
  * Checks everything but single use: the signer is read unverified, its subject's shape checked,
@@ -137,9 +127,9 @@ export async function check(
 ): Promise<Checked> {
 	const invalid = (reason: string) => ({ kind: "invalid", reason }) as const;
 	const untrusted = invalid("untrusted signer");
-	if (isAccessToken(assertion)) return untrusted;
 	const named = signerOf(assertion, trusted, prefixes);
-	if (named === undefined) return untrusted;
+	// An access token (RFC 9068) is no assertion, whoever signed it and whatever its aud names.
+	if (named === undefined || named.typ === "at+jwt") return untrusted;
 	const { entry, of: signers, sentIssuer, signer: asked } = named;
 	const verifier = await signers.verifierFor(asked);
 	if (!verifier) return untrusted;
