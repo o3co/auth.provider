@@ -231,15 +231,19 @@ it("keeps an acr a login can meet known, current and listed, whichever of its se
 	}
 });
 
-it("lists its acr to a way of logging in that reads the metadata, where no grant contributes", async () => {
+it("lists its acr to a way of logging in that reads the metadata, where no grant contributes or one contributes no set", async () => {
 	const reading = defineModule({ name: "reading", replicaSafe: true, takes: [metadata] }, (m) => [
 		m.contribute(returnPaths).by(async (c) => {
 			const names = (await c.collect(metadata)).map((item) => item.name);
 			return { path: `/after/${names.includes("acr_values_supported")}` };
 		}),
 	]);
-	const { listed } = await serve({ "urn:t:zz": [["pwd"]] }, [proving(["pwd"]), reading]);
-	expect(await listed()).toEqual(["urn:t:zz"]);
+	for (const grants of [[], [granting("urn:t:grant", [])]]) {
+		const table = { "urn:t:zz": [["pwd"]] };
+		const { listed } = await serve(table, [proving(["pwd"]), reading, ...grants]);
+		expect(await listed()).toEqual(["urn:t:zz"]);
+		await stop();
+	}
 });
 
 it("lists nothing where grants alone can meet every acr", async () => {

@@ -23,7 +23,10 @@ export const acrEntries = extensionPoint<AcrEntry>("acr.entries", {
 	keyOf: (entry) => entry.acr,
 });
 
-/** What a grant's tokens can say: one amr set for each kind of token, all of it carried at once. */
+/**
+ * What a grant's tokens can say: one amr set for each kind of token, all of it carried at once; no
+ * set where its settings have it answer no acr, which is as contributing nothing.
+ */
 export interface GrantAmr {
 	readonly grant: string;
 	readonly sets: readonly (readonly string[])[];
