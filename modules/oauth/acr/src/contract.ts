@@ -23,13 +23,25 @@ export const acrEntries = extensionPoint<AcrEntry>("acr.entries", {
 	keyOf: (entry) => entry.acr,
 });
 
+/** What a grant's tokens can say: one amr set for each kind of token, all of it carried at once. */
+export interface GrantAmr {
+	readonly grant: string;
+	readonly sets: readonly (readonly string[])[];
+}
+
+/** By the grants that answer an acr: with it, the table may name one no login can meet. */
+export const grantAmr = extensionPoint<GrantAmr>("acr.grant-amr", {
+	multiplicity: "keyed",
+	keyOf: (contributed) => contributed.grant,
+});
+
 /** Decisions on the acr a request asks for; the table stays here. */
 export interface Acr {
-	/** The acr the table knows among `asked`, the request's space-separated acr_values, in the order asked. */
+	/** The acr the table names, and a login can meet, among `asked`, the request's space-separated acr_values, in the order asked. */
 	known(asked: string): readonly string[];
-	/** The first of these acr the amr meet, if any. */
-	met(known: readonly string[], amr: readonly string[]): string | undefined;
-	/** The session's current acr: the first in the table's order the amr meet, if any. */
+	/** The first of these acr the amr meet, if any; one only a grant can meet too. */
+	met(asked: readonly string[], amr: readonly string[]): string | undefined;
+	/** The current acr: the first in the table's order that a login can meet and the amr meet, if any. */
 	current(amr: readonly string[]): string | undefined;
 }
 

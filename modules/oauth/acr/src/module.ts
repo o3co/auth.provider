@@ -1,7 +1,15 @@
 import { metadata } from "@mod/issuer";
 import { defineModule } from "@mod/kernel";
 import { logins } from "@mod/login-gates";
-import { type AcrEntry, type AmrSets, acr, acrEntries, isAmrSets } from "./contract.ts";
+import {
+	type AcrEntry,
+	type AmrSets,
+	acr,
+	acrEntries,
+	type GrantAmr,
+	grantAmr,
+	isAmrSets,
+} from "./contract.ts";
 import { section } from "./section.ts";
 
 type Table = Readonly<Record<string, AmrSets>>;
@@ -21,30 +29,45 @@ async function tableOf(c: {
 /** A name an object puts first, ascending, whatever order it was written in: one read as an array index. */
 const indexLike = (name: string) => /^(?:0|[1-9]\d*)$/.test(name) && Number(name) < 2 ** 32 - 1;
 
-/** The acr no declared way of logging in can meet, which would only ever answer unmet. */
-const unmeetable = (table: Table, provable: { achievable(set: readonly string[]): boolean }) =>
-	Object.entries(table)
-		.filter(([, sets]) => !sets.some((set) => provable.achievable(set)))
-		.map(([name]) => name);
+/** The table's acr by who can meet each: a declared way of logging in, else a grant alone, else no one. */
+function metBy(
+	table: Table,
+	provable: { achievable(set: readonly string[]): boolean },
+	grants: readonly GrantAmr[],
+) {
+	// One token carries one contributed set: a set is met by it whole, never by two between them.
+	const issued = grants.flatMap((g) => g.sets.map((set) => new Set(set)));
+	const byGrant = (set: readonly string[]) =>
+		issued.some((carried) => set.every((a) => carried.has(a)));
+	const rows = Object.entries(table);
+	const logins = rows.filter(([, sets]) => sets.some((set) => provable.achievable(set)));
+	const names = new Set(logins.map(([name]) => name));
+	const rest = rows.filter(([name]) => !names.has(name));
+	return {
+		/** In the table's order. */
+		byLogin: [...names] as readonly string[],
+		byNone: rest.filter(([, sets]) => !sets.some(byGrant)).map(([name]) => name),
+	};
+}
 
 /**
- * The refusals of acr no declared way of logging in can meet: a configured one told by its key,
- * never in the text; the offered ones, a module's own names, in one.
+ * The refusals of acr no declared way of logging in and no grant can meet: a configured one told by
+ * its key, never in the text; the offered ones, a module's own names, in one.
  */
 function refusalsFor(unmet: readonly string[], s: { readonly values: Table }) {
 	const configured = unmet.filter((name) => Object.hasOwn(s.values, name));
 	const offered = unmet.filter((name) => !Object.hasOwn(s.values, name));
 	const refusals = configured.map((name) => ({
 		where: `acr.values.${name}`,
-		reason: "no declared way of logging in can meet it",
+		reason: "no declared way of logging in or grant can meet it",
 	}));
 	if (offered.length === 0) return refusals;
-	const reason = `an acr a module offers has no declared way of logging in that can meet it: ${offered.join(", ")}`;
+	const reason = `an acr a module offers has no declared way of logging in or grant that can meet it: ${offered.join(", ")}`;
 	return [...refusals, { where: "acr", reason }];
 }
 
 export default defineModule(
-	{ name: "acr", replicaSafe: true, section, takes: [acrEntries, logins] },
+	{ name: "acr", replicaSafe: true, section, takes: [acrEntries, grantAmr, logins] },
 	(m) => [
 		m.provide(acr).by(async (c) => {
 			const loose = (await c.collect(acrEntries)).filter((entry) => !isAmrSets(entry.sets));
@@ -57,11 +80,8 @@ export default defineModule(
 			}
 			const table = await tableOf(c);
 			// Taken whatever the table holds: login-gates is composed wherever acr is (its dependency).
-			const provable = await c.get(logins);
-			const unmet = Object.keys(table).length > 0 ? unmeetable(table, provable) : [];
-			if (unmet.length > 0) {
-				return c.refuseAll(refusalsFor(unmet, c.section));
-			}
+			const { byLogin, byNone } = metBy(table, await c.get(logins), await c.collect(grantAmr));
+			if (byNone.length > 0) return c.refuseAll(refusalsFor(byNone, c.section));
 			// The configuration is read as an object, which puts index-like names first: their written order is lost.
 			const written = Object.keys(c.section.values);
 			const reordered = written.filter(indexLike);
@@ -76,14 +96,19 @@ export default defineModule(
 				return names.find(meets);
 			};
 			return {
-				known: (asked) => asked.split(" ").filter((name) => Object.hasOwn(table, name)),
+				// What a grant alone can meet is no login's to reach: a step-up asked for it would never end.
+				known: (asked) => asked.split(" ").filter((name) => byLogin.includes(name)),
 				met: firstMet,
-				current: (amr) => firstMet(Object.keys(table), amr),
+				current: (amr) => firstMet(byLogin, amr),
 			};
 		}),
 		m.contribute(metadata).by(async (c) => {
-			const offered = Object.keys(await tableOf(c));
-			return { name: "acr_values_supported", value: offered.length > 0 ? offered : undefined };
+			const [table, grants] = [await tableOf(c), await c.collect(grantAmr)];
+			// Boot refuses what no login or grant can meet, so with no grant every acr is a login's, and
+			// `logins` is not asked: a way of logging in may then read the metadata itself.
+			const known =
+				grants.length > 0 ? metBy(table, await c.get(logins), grants).byLogin : Object.keys(table);
+			return { name: "acr_values_supported", value: known.length > 0 ? known : undefined };
 		}),
 	],
 );
