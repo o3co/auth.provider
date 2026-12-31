@@ -313,6 +313,7 @@ Each workspace package, by the directory under `modules` it lies in, with its ki
 - `@mod/webauthn` (feature, `modules/passkey/webauthn`): Runs WebAuthn ceremonies for its relying party: options, response verification, the signature count and the user handle, by its internal module `ceremony`.
   - `ceremony` (`src/ceremony`): the WebAuthn ceremonies, over a pinned version of `@simplewebauthn/server`.
 - `@mod/webauthn-login` (feature, `modules/passkey/webauthn-login`): Contributes the passkey login grant `urn:o3co:oauth:grant-type:webauthn` to `grants`' grant extension point.
+  - `evidence` (`src/evidence`): what a request proves beside its assertion.
   - `grant` (`src/grant`): the passkey login grant, from the assertion to the tokens.
   - `options` (`src/options`): the route answering request options for a passkey login.
 
