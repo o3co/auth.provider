@@ -12,15 +12,24 @@
 	},
 	"dependencies": {
 		"@mod/audit": "workspace:*",
+		"@mod/http": "workspace:*",
 		"@mod/jwt-bearer": "workspace:*",
 		"@mod/kernel": "workspace:*",
+		"@mod/labels": "workspace:*",
 		"@mod/passkeys": "workspace:*",
+		"@mod/rate-limit": "workspace:*",
+		"@mod/request-source": "workspace:*",
 		"@mod/sender-binding": "workspace:*",
+		"@mod/subject-revocation": "workspace:*",
+		"@mod/webauthn": "workspace:*",
 		"@mod/webauthn-login": "workspace:*",
 		"zod": "4.6.7"
 	},
 	"devDependencies": {
 		"@mod/clients": "workspace:*",
+		"@mod/http-server": "workspace:*",
+		"@mod/store": "workspace:*",
+		"@mod/webauthn-store": "workspace:*",
 		"vitest": "5.0.5"
 	}
 }

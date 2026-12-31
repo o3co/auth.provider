@@ -10,4 +10,12 @@ export default auditEvents({
 		attributes: ["client", "reason"],
 		when: "the device proof beside a passkey login does not hold, and the login is refused: `reason` is `unbound` (the request proves no key), `malformed`, `untrusted_device`, `another_use` or `another_subject`",
 	},
+	"device_passkey.registered": {
+		attributes: ["entry", "device", "first", "source"],
+		when: "a passkey is registered from a device-ID sign-in, for the event's subject: `entry` is the issuer of the device's key, `device` a digest naming the device; `first` is `true` where the subject held no passkey before, so that the device's key alone let it in",
+	},
+	"device_passkey.registration.refused": {
+		attributes: ["reason", "source"],
+		when: "a registration from a device is refused: `reason` is `malformed`, `untrusted_device` or `another_use` (the device proof), `second_factor_held`, `passkey_refused` (the assertion or the new passkey), `another_subject` or `user_not_verified` (the assertion), `revoked`, `conflict` or `full`",
+	},
 });

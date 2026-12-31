@@ -10,6 +10,7 @@ import {
 import {
 	assemble,
 	BootRefused,
+	type Contract,
 	contract,
 	defineModule,
 	isUnavailable,
@@ -17,7 +18,9 @@ import {
 	Unavailable,
 } from "@mod/kernel";
 import { quietRuntime, recordingLog } from "@mod/kernel/testing";
+import { passkeyHolding, passkeys, registrations } from "@mod/passkeys";
 import { type Binding, type SenderBindings, senderBinding } from "@mod/sender-binding";
+import { subjectRevocation } from "@mod/subject-revocation";
 import { type PasskeyEvidence, passkeyEvidence } from "@mod/webauthn-login";
 import { describe, expect, it } from "vitest";
 import { deviceProofType, secondFactorHolding } from "../src/contract.ts";
@@ -91,6 +94,10 @@ async function serve(
 						provesKeys: () => given.provesKeys ?? true,
 						provesKey: (of, thumbprint) => of?.member === "jkt" && of.confirmation === thumbprint,
 					}) as Partial<SenderBindings> as SenderBindings,
+			),
+			// What the registration routes take, which no login asks.
+			...[passkeyHolding, passkeys, registrations, subjectRevocation].map((unasked) =>
+				m.provide(unasked as Contract<unknown>).by(() => ({})),
 			),
 			m.provide(contributed).by(async (c) => ({
 				evidence: await c.collect(passkeyEvidence),

@@ -25,7 +25,23 @@ export const section = z.strictObject({
 		.enum(["gated", "none"])
 		.prefault("gated")
 		.describe(
-			"`gated`: exactly one contributed reading tells whether a subject holds a second factor that counts, as `device-passkeys-mfa` does beside `mfa`; boot is refused otherwise. `none`: the app keeps no second factors; boot is refused beside such a reading, and every start warns, as nothing then tells that a subject holds one.",
+			"`gated`: exactly one contributed reading tells whether a subject holds a second factor that counts, as `device-passkeys-mfa` does beside `mfa`; boot is refused otherwise. `none`: the app keeps no second factors; boot is refused beside such a reading, and every start warns, as a subject holding one could then register passkeys by a device's key.",
+		),
+	requests: z
+		.number()
+		.int()
+		.min(1)
+		.max(100_000)
+		.prefault(30)
+		.describe(
+			"Requests allowed per source in each window, over the registration routes, from 1 to 100000.",
+		),
+	window: setting
+		.duration("s")
+		.pipe(z.number().int().min(1).max(86_400))
+		.prefault("1m")
+		.describe(
+			"The window `requests` is counted over, from 1s to 1d in whole seconds, written with its unit, such as `1m`.",
 		),
 });
 

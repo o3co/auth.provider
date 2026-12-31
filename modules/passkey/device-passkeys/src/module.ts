@@ -1,8 +1,11 @@
-import { signerProofTypes } from "@mod/jwt-bearer";
+import { routes } from "@mod/http";
+import { signerProofs, signerProofTypes } from "@mod/jwt-bearer";
 import { defineModule } from "@mod/kernel";
 import { passkeyEvidence } from "@mod/webauthn-login";
 import { deviceProofType, secondFactorHolding } from "./contract.ts";
 import { deviceEvidenceIn, evidenceTakes } from "./evidence/evidence.ts";
+import { provingWith } from "./proof/proof.ts";
+import { registrationIn, registrationTakes } from "./registration/registration.ts";
 import { secondFactorRefusals } from "./second-factors.ts";
 import { section } from "./section.ts";
 
@@ -11,7 +14,7 @@ export default defineModule(
 		name: "device-passkeys",
 		section,
 		replicaSafe: true,
-		takes: [secondFactorHolding, ...evidenceTakes],
+		takes: [secondFactorHolding, ...evidenceTakes, ...registrationTakes],
 	},
 	(m) => [
 		m.contribute(signerProofTypes).by(() => ({ typ: deviceProofType })),
@@ -36,5 +39,14 @@ export default defineModule(
 			}
 			return judged.evidence;
 		}),
+		...(["options", "verify"] as const).map((name) =>
+			m.contribute(routes).by(async (c) => {
+				const prove = provingWith(await c.get(signerProofs), c.section);
+				// One where the section says second factors are kept, none where it says none are: any other refuses boot above.
+				const [reading] = await c.collect(secondFactorHolding);
+				const held = reading && ((subject: string) => reading.held(subject));
+				return (await registrationIn(c, prove, held))[name];
+			}),
+		),
 	],
 );
