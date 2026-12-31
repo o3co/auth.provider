@@ -117,13 +117,14 @@ flowchart LR
 | `@mod/http-ops` | feature | `@mod/http`, `@mod/kernel`, `@mod/metrics` |
 | `@mod/http-server` | foundation | `@mod/client-certificate`, `@mod/http`, `@mod/kernel`, `@mod/request-source` |
 | `@mod/kernel` | common | none |
-| `@mod/keys` | foundation | `@mod/http`, `@mod/kernel` |
+| `@mod/keys` | foundation | `@mod/http`, `@mod/kernel`, `@mod/public-keys` |
 | `@mod/labels` | foundation | none |
 | `@mod/mail` | foundation | `@mod/kernel`, `@mod/mail-address` |
 | `@mod/mail-address` | foundation | none |
 | `@mod/metrics` | foundation | `@mod/kernel` |
 | `@mod/outbound` | foundation | `@mod/address-reach`, `@mod/host-entries`, `@mod/kernel`, `@mod/outbound-policy`, `@mod/tls-options`, `@mod/url-setting`, `@mod/x509-path` |
 | `@mod/outbound-policy` | foundation | `@mod/address-reach`, `@mod/host-entries`, `@mod/kernel`, `@mod/url-setting` |
+| `@mod/public-keys` | foundation | none |
 | `@mod/rate-limit` | foundation | `@mod/audit`, `@mod/erasure-extensions`, `@mod/http`, `@mod/http-server`, `@mod/kernel`, `@mod/metrics`, `@mod/request-source`, `@mod/store` |
 | `@mod/records` | capability | `@mod/kernel`, `@mod/store` |
 | `@mod/request-source` | foundation | `@mod/address-reach`, `@mod/client-certificate`, `@mod/kernel` |
