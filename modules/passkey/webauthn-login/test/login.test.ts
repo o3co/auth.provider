@@ -1,4 +1,5 @@
 import { auditStandIn } from "@mod/audit/testing";
+import { clientAllowance } from "@mod/client-allowance";
 import clientAllowanceModule from "@mod/client-allowance/module";
 import { allowancesFor } from "@mod/client-allowance/testing";
 import clientsModule from "@mod/clients/module";
@@ -127,6 +128,7 @@ async function serve(
 			of: async () => ({ kind: "none" }),
 			adopt: async () => "ended",
 			start: async (beginning) => {
+				if (!clientAllowance.allowsGrant(beginning.client, "refresh_token")) return undefined;
 				begun.push(beginning);
 				return state.family;
 			},
@@ -157,8 +159,14 @@ async function serve(
 			...httpConfig({ "public-origin": origin }),
 			...issuerConfig({ url: origin }),
 			...clientsConfig([
-				confidentialClient({ id: "app", sections: allowed([webauthnGrantType]) }),
-				publicClient({ id: "pub", sections: allowed([webauthnGrantType]) }),
+				confidentialClient({
+					id: "app",
+					sections: allowed([webauthnGrantType, "refresh_token"]),
+				}),
+				publicClient({
+					id: "pub",
+					sections: allowed([webauthnGrantType, "refresh_token"]),
+				}),
 				confidentialClient({
 					id: "bare",
 					sections: allowancesFor({
@@ -493,6 +501,20 @@ describe("evidence beside the assertion", () => {
 		(...amr: string[]) =>
 		() =>
 			({ kind: "adds", amr }) as const;
+	/** An issuance policy that allows all, and what it was asked: nothing is issued unasked. */
+	const issuing = () => {
+		const asked: IssuanceRequest[] = [];
+		const module = defineModule({ name: "watching", replicaSafe: false, takes: [] }, (m) => [
+			m.contribute(issuancePolicies).by(() => ({
+				name: "test-policy",
+				judge: async (request) => {
+					asked.push(request);
+					return { kind: "allowed" };
+				},
+			})),
+		]);
+		return { asked, module };
+	};
 	const amrOf = async (
 		s: Awaited<ReturnType<typeof serve>>,
 		outcome: Awaited<ReturnType<typeof s.call>>,
@@ -554,28 +576,19 @@ describe("evidence beside the assertion", () => {
 		expect(s.begun).toMatchObject([{ amr: ["pop"] }]);
 	});
 
-	it("refuses with the answer of every refusal, recording its reason and asking no policy", async () => {
-		const policies: IssuanceRequest[] = [];
-		const watching = defineModule({ name: "watching", replicaSafe: false, takes: [] }, (m) => [
-			m.contribute(issuancePolicies).by(() => ({
-				name: "test-policy",
-				judge: async (request) => {
-					policies.push(request);
-					return { kind: "allowed" };
-				},
-			})),
-		]);
-		const e = evidence(() => ({ kind: "refused", reason: "another_use" }));
-		const s = await serve({}, [e.module, watching]);
+	it("refuses with the answer of every refusal, recording that evidence refused and nothing it said, and issuing nothing", async () => {
+		const issued = issuing();
+		const e = evidence(() => ({ kind: "refused", reason: "sent-text" }) as Verdict);
+		const s = await serve({}, [e.module, issued.module]);
 		const refused = await s.call({ assertion, proof: "p" });
 		expect(s.events).toEqual([
 			{
 				kind: "passkey.login.refused",
-				attributes: { client: "app", reason: "another_use" },
+				attributes: { client: "app", reason: "evidence_refused" },
 				at: now,
 			},
 		]);
-		expect([policies, s.begun]).toEqual([[], []]);
+		expect([issued.asked, s.begun]).toEqual([[], []]);
 		s.state.answer = { kind: "refused", reason: "signature" };
 		expect(await s.call({ assertion })).toEqual(refused);
 	});
@@ -590,8 +603,14 @@ describe("evidence beside the assertion", () => {
 		s.state.answer = asserted(now - 5000);
 		s.state.user = { kind: "none" };
 		expect(await call()).toMatchObject({ error: "invalid_grant" });
+		s.state.user = { kind: "user", user: { subject: "alice", attributes: {} } };
 		await s.app.get(subjectRevocation).revoke("alice");
 		expect(await call()).toMatchObject({ error: "invalid_grant" });
+		expect(s.events.map(({ attributes }) => attributes?.reason)).toEqual([
+			"signature_invalid",
+			"unknown_user",
+			"authentication_revoked",
+		]);
 		expect(e.asked).toEqual([]);
 	});
 
@@ -599,19 +618,31 @@ describe("evidence beside the assertion", () => {
 		const down = evidence(() => {
 			throw new Unavailable("ledger");
 		});
-		const s = await serve({}, [down.module]);
+		const issued = issuing();
+		const s = await serve({}, [down.module, issued.module]);
 		await expect(s.call({ assertion, proof: "p" })).rejects.toSatisfy(isUnavailable);
-		expect([s.events, s.begun]).toEqual([[], []]);
+		expect([s.events, issued.asked, s.begun]).toEqual([[], [], []]);
 	});
 
-	it("throws where it adds an amr it did not declare, issuing nothing", async () => {
-		const s = await serve({}, [evidence(adding("hwk", "mfa")).module]);
-		await expect(s.call({ assertion, proof: "p" })).rejects.toThrow(TypeError);
-		expect(s.begun).toEqual([]);
+	it("throws where it adds an amr it did not declare or answers no known kind, issuing nothing", async () => {
+		const adds = ["hwk"];
+		let verdict: unknown = { kind: "adds", amr: ["hwk", "mfa"] };
+		const issued = issuing();
+		const e = evidence(() => verdict as Verdict, "proof", adds);
+		const s = await serve({}, [e.module, issued.module]);
+		const call = () => s.call({ assertion, proof: "p" });
+		await expect(call()).rejects.toThrow(TypeError);
+		// Declared after boot checked what is declared.
+		adds.push("mfa");
+		await expect(call()).rejects.toThrow(TypeError);
+		verdict = { kind: "other", amr: [] };
+		await expect(call()).rejects.toThrow(TypeError);
+		expect([issued.asked, s.begun]).toEqual([[], []]);
 	});
 
-	it("adds what each of two proves, every value once, and refuses where either does", async () => {
-		const one = evidence(adding("hwk"));
+	it("adds what each of two proves, every value once, and refuses where either does, the later unasked after the first", async () => {
+		let first: Verdict = { kind: "adds", amr: ["hwk"] };
+		const one = evidence(() => first);
 		let second: Verdict = { kind: "adds", amr: ["hwk", "geo"] };
 		const two = evidence(() => second, "place", ["hwk", "geo"]);
 		const s = await serve({}, [one.module, two.module]);
@@ -620,8 +651,12 @@ describe("evidence beside the assertion", () => {
 		second = { kind: "none" };
 		expect(await amrOf(s, await s.call(both))).toEqual(["pop", "hwk"]);
 		expect(s.begun).toEqual([]);
-		second = { kind: "refused", reason: "elsewhere" };
+		second = { kind: "refused" };
 		expect(await s.call(both)).toMatchObject({ error: "invalid_grant" });
+		const before = two.asked.length;
+		[first, second] = [{ kind: "refused" }, { kind: "none" }];
+		expect(await s.call(both)).toMatchObject({ error: "invalid_grant" });
+		expect(two.asked).toHaveLength(before);
 	});
 
 	it("refuses to start with evidence of a member the grant itself reads", async () => {

@@ -25,8 +25,8 @@ export type EvidenceVerdict =
 	| { readonly kind: "adds"; readonly amr: readonly string[] }
 	/** It holds, and proves nothing more: the login goes on as one without it. */
 	| { readonly kind: "none" }
-	/** The login is refused. `reason` is audited: one of the contributor's own fixed words, nothing the request sent. */
-	| { readonly kind: "refused"; readonly reason: string };
+	/** The login is refused. Why is the contributor's to audit. */
+	| { readonly kind: "refused" };
 
 /** More that a passkey login's request can prove, in a member of its body beside the assertion. */
 export interface PasskeyEvidence {

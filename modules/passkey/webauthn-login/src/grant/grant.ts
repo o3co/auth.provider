@@ -107,7 +107,7 @@ export function passkeyGrant(p: LoginParts): Grant {
 			if (known.kind === "unanswerable") throw new Unavailable("users");
 			if (known.kind !== "user") return notAccepted("unknown_user");
 			const judged = await p.evidence(input, asserted);
-			if (judged.kind === "refused") return notAccepted(judged.reason);
+			if (judged.kind === "refused") return notAccepted("evidence_refused");
 			const amr = [...passkeyAmr, ...judged.added];
 			// The holder is known only once `passkeys` has taken the challenge, so `issue` alone asks.
 			// issue binds the access token itself; the family is handed the binding here.

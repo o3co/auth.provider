@@ -5,10 +5,10 @@ import { type Asserted, type PasskeyEvidence, passkeyAmr, passkeyEvidence } from
 /** The members of the body the grant reads itself. */
 const own: readonly string[] = ["assertion", "scope"];
 
-/** What a request's evidence comes to: the amr it adds, none where there is nothing more, or its refusal. */
+/** What a request's evidence comes to: the amr it adds, none where there is nothing more, or a refusal. */
 export type Judged =
 	| { readonly kind: "holds"; readonly added: readonly string[] }
-	| { readonly kind: "refused"; readonly reason: string };
+	| { readonly kind: "refused" };
 
 export type Judge = (
 	request: Pick<GrantInput, "value" | "client" | "binding">,
@@ -18,53 +18,45 @@ export type Judge = (
 /** What `evidenceIn` takes from the build context. */
 export const evidenceTakes = [passkeyEvidence] as const;
 
-/** The judge over the evidence modules contribute; refuses boot on evidence that cannot be one. */
-export const evidenceIn = async (c: BuildContext<unknown>): Promise<Judge> => {
-	const all = await c.collect(passkeyEvidence);
-	const refusals = [
-		...told("evidence of a member the grant itself reads", all, (e) => own.includes(e.member)),
-		...told(
-			"evidence whose declared amr is empty or holds pop",
-			all,
-			(e) => e.adds.length === 0 || passkeyAmr.some((amr) => e.adds.includes(amr)),
-		),
-	];
-	return refusals.length > 0 ? c.refuseAll(refusals) : judgeOf(all);
-};
-
-function told(
-	what: string,
-	all: readonly PasskeyEvidence[],
-	wrong: (evidence: PasskeyEvidence) => boolean,
-) {
-	const members = all.filter(wrong).map((evidence) => evidence.member);
-	return members.length > 0
-		? [{ where: "webauthn-login", reason: `${what}: ${members.join(", ")}` }]
-		: [];
+/** Why evidence cannot be asked, or none. */
+function refusalOf({ member, adds }: PasskeyEvidence): string | undefined {
+	if (own.includes(member)) return `evidence of a member the grant itself reads: ${member}`;
+	if (adds.length === 0 || passkeyAmr.some((amr) => adds.includes(amr))) {
+		return `evidence whose declared amr is empty or holds pop: ${member}`;
+	}
+	return undefined;
 }
 
-function judgeOf(all: readonly PasskeyEvidence[]): Judge {
+/** The judge over the evidence modules contribute; refuses boot on evidence it cannot ask. */
+export const evidenceIn = async (c: BuildContext<unknown>): Promise<Judge> => {
+	const all = await c.collect(passkeyEvidence);
+	const reasons = all.map(refusalOf).filter((reason) => reason !== undefined);
+	if (reasons.length > 0) {
+		return c.refuseAll(reasons.map((reason) => ({ where: "webauthn-login", reason })));
+	}
+	return judgeWith(all);
+};
+
+function judgeWith(all: readonly PasskeyEvidence[]): Judge {
+	// What was declared as boot checked it, whatever becomes of the contributor's own list.
+	const asked = all.map((evidence) => ({ evidence, adds: new Set(evidence.adds) }));
 	return async ({ value, client, binding }, { subject, challenge, userVerified, registrar }) => {
 		const asserted = { subject, challenge, userVerified, ...(registrar ? { registrar } : {}) };
+		const request = { client, ...(binding ? { binding } : {}) };
 		const added = new Set<string>();
-		for (const evidence of all) {
-			const { member, adds } = evidence;
+		for (const { evidence, adds } of asked) {
+			const { member } = evidence;
 			const sent = value(member);
 			if (sent === undefined) continue;
-			const verdict = await evidence.judge(sent, asserted, {
-				client,
-				...(binding ? { binding } : {}),
-			});
-			if (verdict.kind === "refused") return verdict;
+			const verdict = await evidence.judge(sent, asserted, request);
+			if (verdict.kind === "refused") return { kind: "refused" };
 			if (verdict.kind === "none") continue;
-			for (const amr of verdict.amr) {
-				if (!adds.includes(amr)) {
-					throw new TypeError(
-						`webauthn-login: evidence of ${member} adds an amr it does not declare`,
-					);
-				}
-				added.add(amr);
+			if (verdict.kind !== "adds" || !verdict.amr.every((amr) => adds.has(amr))) {
+				throw new TypeError(
+					`webauthn-login: evidence of ${member} answers what it does not declare`,
+				);
 			}
+			for (const amr of verdict.amr) added.add(amr);
 		}
 		return { kind: "holds", added: [...added] };
 	};
