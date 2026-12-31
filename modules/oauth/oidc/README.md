@@ -13,6 +13,7 @@
 ## Offers
 - `releasedClaims.of` (subject, scope words, optionally the session's handle and what a request asks beyond its scope → the released claims; never `sub`)
 - `idTokenHints.check` (an ID token given back as a hint → its subject, session, client and issue time / sessionless / invalid)
+- `idTokenAlgOf` (a client's record, already read → the algorithm its ID tokens are signed with), for a token that must be signed as they are
 - A contribution to `code-grant`'s ID token makers
 - A contribution to `authorize`'s hint readers: the subject of a hint `idTokenHints.check` answers valid, an expired one included; any other, one naming no session among them, invalid
 - A contribution to `claims-selection`'s table of claim scopes: each table claim's scope, none outside the table
