@@ -2752,6 +2752,9 @@ importers:
       '@mod/kernel':
         specifier: workspace:*
         version: link:../../foundation/kernel
+      '@mod/mfa':
+        specifier: workspace:*
+        version: link:../../second-factor/mfa
       '@mod/mfa-reading':
         specifier: workspace:*
         version: link:../../second-factor/mfa-reading
