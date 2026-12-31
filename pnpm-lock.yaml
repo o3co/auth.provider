@@ -3085,6 +3085,9 @@ importers:
 
   modules/passkey/webauthn-login:
     dependencies:
+      '@mod/acr':
+        specifier: workspace:*
+        version: link:../../oauth/acr
       '@mod/audit':
         specifier: workspace:*
         version: link:../../foundation/audit
@@ -3128,9 +3131,15 @@ importers:
       '@mod/http-server':
         specifier: workspace:*
         version: link:../../foundation/http-server
+      '@mod/login-gates':
+        specifier: workspace:*
+        version: link:../../identity/login-gates
       '@mod/secret-hash':
         specifier: workspace:*
         version: link:../../foundation/secret-hash
+      '@mod/session':
+        specifier: workspace:*
+        version: link:../../identity/session
       '@mod/store':
         specifier: workspace:*
         version: link:../../foundation/store

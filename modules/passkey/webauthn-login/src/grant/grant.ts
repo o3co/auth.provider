@@ -7,10 +7,12 @@ import { type Passkeys, passkeys } from "@mod/passkeys";
 import { type Lineage, lineage } from "@mod/refresh";
 import { type SubjectRevocation, subjectRevocation } from "@mod/subject-revocation";
 import { type Users, users } from "@mod/users";
+import { type Asking, askingIn } from "../answering/answering.ts";
 import events from "../audit-events.ts";
 import { passkeyAmr, webauthnGrantType } from "../contract.ts";
 import { evidenceIn, evidenceTakes, type Judge } from "../evidence/evidence.ts";
 import { requesterFor } from "../requester.ts";
+import type { Settings } from "../section.ts";
 
 type Refusal = Extract<Awaited<ReturnType<Passkeys["assert"]>>, { kind: "refused" }>["reason"];
 
@@ -44,11 +46,12 @@ export interface LoginParts {
 	readonly revocation: SubjectRevocation;
 	readonly users: Pick<Users, "bySubject">;
 	readonly evidence: Judge;
+	readonly asking: Asking;
 	readonly audit: Pick<Audit, "record">;
 	readonly issuer: string;
 }
 
-/** What `passkeyGrantIn` takes from the build context. */
+/** What `passkeyGrantIn` takes from the build context, beside what `answering` does. */
 export const grantTakes = [
 	passkeys,
 	lineage,
@@ -60,13 +63,14 @@ export const grantTakes = [
 ] as const;
 
 /** The grant over the contracts the assembly gives. */
-export const passkeyGrantIn = async (c: BuildContext<unknown>) =>
+export const passkeyGrantIn = async (c: BuildContext<Settings>) =>
 	passkeyGrant({
 		passkeys: await c.get(passkeys),
 		lineage: await c.get(lineage),
 		revocation: await c.get(subjectRevocation),
 		users: await c.get(users),
 		evidence: await evidenceIn(c),
+		asking: await askingIn(c),
 		audit: await c.get(audit),
 		issuer: (await c.get(issuer)).url,
 	});
@@ -93,6 +97,14 @@ export function passkeyGrant(p: LoginParts): Grant {
 			if (typeof assertion !== "object" || assertion === null || Array.isArray(assertion)) {
 				return invalidGrant("assertion must be an object");
 			}
+			const acrOf = p.asking(value);
+			if (acrOf === "mistyped") {
+				return {
+					kind: "error",
+					error: "invalid_request",
+					description: "acr_values must be a string",
+				};
+			}
 			const asserted = await p.passkeys.assert(assertion, requesterFor(client.id));
 			if (asserted.kind === "refused") return notAccepted(reasons[asserted.reason]);
 			// The authentication time is when the challenge was made.
@@ -109,6 +121,7 @@ export function passkeyGrant(p: LoginParts): Grant {
 			const judged = await p.evidence(input, asserted);
 			if (judged.kind === "refused") return notAccepted("evidence_refused");
 			const amr = [...passkeyAmr, ...judged.added];
+			const acr = acrOf(amr);
 			// The holder is known only once `passkeys` has taken the challenge, so `issue` alone asks.
 			// issue binds the access token itself; the family is handed the binding here.
 			const issued = await issue({
@@ -117,6 +130,7 @@ export function passkeyGrant(p: LoginParts): Grant {
 				audience,
 				scope,
 				amr,
+				...(acr === undefined ? {} : { acr }),
 				authenticatedAt,
 				// Tied to no session, the token stands from the time its boundary was compared with.
 				standingAt: authenticatedAt,
@@ -134,6 +148,7 @@ export function passkeyGrant(p: LoginParts): Grant {
 							audience,
 							authenticatedAt,
 							amr,
+							...(acr === undefined ? {} : { acr }),
 							...(binding ? { binding } : {}),
 							access: { id: access.id, expiresAt: access.expiresAt },
 						});

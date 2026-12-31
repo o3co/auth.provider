@@ -2,8 +2,8 @@ import type { GrantInput } from "@mod/grants";
 import type { BuildContext } from "@mod/kernel";
 import { type Asserted, type PasskeyEvidence, passkeyAmr, passkeyEvidence } from "../contract.ts";
 
-/** The members of the body the grant reads itself. */
-const own: readonly string[] = ["assertion", "scope"];
+/** The members of the body the grant reads itself, whatever `acr-values` says. */
+const own: readonly string[] = ["assertion", "scope", "acr_values"];
 
 /** What a request's evidence comes to: the amr it adds, none where there is nothing more, or a refusal. */
 export type Judged =

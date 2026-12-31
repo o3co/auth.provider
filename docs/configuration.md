@@ -900,6 +900,7 @@ From `@mod/webauthn-login`.
 |---|---|---|---|---|---|---|
 | `webauthn-login.requests` | integer (1–100000) | `60` |  |  |  | Requests allowed per source in each window, on the options route, from 1 to 100000. |
 | `webauthn-login.window` | string | `1m` |  |  |  | The window `requests` is counted over, from 1s to 1d in whole seconds, written with its unit, such as `1m`. |
+| `webauthn-login.acr-values` | boolean | `false` |  |  |  | Whether the passkey grant reads `acr_values` and answers an acr: where one is asked, the first asked that the token's amr meet, else the first of `acr`'s table that a browser's login can meet too and they meet. False leaves the member unread. |
 
 ## Client metadata sections
 

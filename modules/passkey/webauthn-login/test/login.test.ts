@@ -1,3 +1,6 @@
+import { acrEntries } from "@mod/acr";
+import acrModule from "@mod/acr/module";
+import { acrConfig } from "@mod/acr/testing";
 import { auditStandIn } from "@mod/audit/testing";
 import { clientAllowance } from "@mod/client-allowance";
 import clientAllowanceModule from "@mod/client-allowance/module";
@@ -8,6 +11,7 @@ import { listening } from "@mod/http";
 import http from "@mod/http/module";
 import { httpConfig } from "@mod/http/testing";
 import httpServer from "@mod/http-server/module";
+import { metadata } from "@mod/issuer";
 import issuerModule from "@mod/issuer/module";
 import { issuerConfig } from "@mod/issuer/testing";
 import {
@@ -15,14 +19,18 @@ import {
 	defineModule,
 	isUnavailable,
 	kernelConfig,
+	type Log,
 	type Module,
 	Unavailable,
 } from "@mod/kernel";
-import { quietRuntime, takesUnused } from "@mod/kernel/testing";
+import { quietRuntime, recordingLog, takesUnused } from "@mod/kernel/testing";
+import { amrSources } from "@mod/login-gates";
+import loginGatesModule from "@mod/login-gates/module";
 import { type Passkeys, passkeys } from "@mod/passkeys";
 import rateLimitModule from "@mod/rate-limit/module";
 import { type Beginning, lineage } from "@mod/refresh";
 import secretHashModule from "@mod/secret-hash/module";
+import { sessionStandIn } from "@mod/session/testing";
 import { simulatedStore } from "@mod/store/testing";
 import { subjectRevocation } from "@mod/subject-revocation";
 import { laggingRevocation, subjectRevocationStandIn } from "@mod/subject-revocation/testing";
@@ -86,6 +94,8 @@ async function serve(
 	section: Record<string, unknown> = {},
 	extra: Module[] = [],
 	revocation: Module = subjectRevocationStandIn,
+	config: Record<string, unknown> = {},
+	log: Log = runtime.log,
 ) {
 	const seen: unknown[] = [];
 	const requesters: { asked: unknown[]; redeemed: unknown[] } = {
@@ -177,8 +187,9 @@ async function serve(
 				}),
 			]),
 			"webauthn-login": section,
+			...config,
 		},
-		runtime,
+		runtime: { ...runtime, log },
 	};
 	const app = await assemble(input);
 	await app.start();
@@ -660,7 +671,7 @@ describe("evidence beside the assertion", () => {
 	});
 
 	it("refuses to start with evidence of a member the grant itself reads", async () => {
-		for (const member of ["assertion", "scope"]) {
+		for (const member of ["assertion", "scope", "acr_values"]) {
 			await expect(
 				serve({}, [evidence(adding("hwk"), member).module]),
 				member,
@@ -689,6 +700,150 @@ describe("evidence beside the assertion", () => {
 				],
 			});
 		}
+	});
+});
+
+describe("the acr of a login", () => {
+	/** The logins a browser makes prove `pwd` and `pop`; the evidence beside an assertion adds `hwk`. */
+	const others = defineModule({ name: "others", replicaSafe: false, takes: [] }, (m) => [
+		m.contribute(amrSources).by(() => ({ name: "others", amr: ["pwd", "pop"] })),
+		m.contribute(passkeyEvidence).by(() => ({
+			member: "proof",
+			adds: ["hwk"],
+			judge: async () => ({ kind: "adds", amr: ["hwk"] }),
+		})),
+	]);
+	const table = { phrh: [["pop", "hwk"]], pw: [["pwd"]], phr: [["pop"]], held: [["pop"], ["pwd"]] };
+	const composed = (values: Record<string, string[][]> = table, on = true) =>
+		serve(
+			{ "acr-values": on },
+			[acrModule, loginGatesModule, sessionStandIn, others],
+			subjectRevocationStandIn,
+			acrConfig(values),
+		);
+	const grantOf = async (s: Awaited<ReturnType<typeof serve>>, params: Record<string, unknown>) => {
+		const outcome = await s.call({ assertion, ...params });
+		if (outcome.kind !== "issued") expect.unreachable("the passkey is asserted");
+		const check = await s.app.get(tokens).verifyAccess(String(outcome.body.access_token));
+		if (check.kind !== "valid") expect.unreachable("the access token verifies");
+		return check.grant;
+	};
+	const acrOf = async (...given: Parameters<typeof grantOf>) => (await grantOf(...given)).acr;
+	const [pop, hwk] = [["pop"], ["pop", "hwk"]];
+
+	it("is the first asked that the token's amr meet, one only this grant can meet too", async () => {
+		const s = await composed();
+		const asked = async (acr_values: string, more = {}) => {
+			const { acr, amr } = await grantOf(s, { acr_values, ...more });
+			return { acr, amr };
+		};
+		const proof = { proof: "p" };
+		expect(await asked("phrh phr", proof)).toEqual({ acr: "phrh", amr: hwk });
+		expect(await asked("phrh held phr")).toEqual({ acr: "held", amr: pop });
+		expect(await asked("phr phrh", proof)).toEqual({ acr: "phr", amr: hwk });
+		// The family says the acr its login met; where evidence added amr there is none.
+		expect(s.begun.map(({ acr, amr }) => ({ acr, amr }))).toEqual([{ acr: "held", amr: pop }]);
+	});
+
+	it("is the current one where none asked is met, and none where none was asked", async () => {
+		const s = await composed();
+		for (const acr_values of ["pw phrh unknown", ""]) {
+			expect(await acrOf(s, { acr_values }), acr_values).toBe("phr");
+		}
+		// One only this grant can meet is answered by its name alone.
+		expect(await acrOf(s, { acr_values: "unknown", proof: "p" })).toBe("phr");
+		for (const params of [{}, { acr_values: null }]) {
+			expect(await acrOf(s, params)).toBeUndefined();
+			expect(s.begun.at(-1)).not.toHaveProperty("acr");
+		}
+		await stop();
+		const other = await composed({ pw: [["pwd"]] });
+		expect(await acrOf(other, { acr_values: "pw" })).toBeUndefined();
+	});
+
+	it("refuses acr_values that is no string, before the challenge is taken", async () => {
+		const s = await composed();
+		for (const sent of [["phr"], 7, { phr: true }]) {
+			expect(await s.call({ assertion, acr_values: sent })).toEqual({
+				kind: "error",
+				error: "invalid_request",
+				description: "acr_values must be a string",
+			});
+		}
+		expect(s.seen).toEqual([]);
+	});
+
+	it("is not answered, and acr_values not read, where the setting is off, as by default", async () => {
+		expect(loginSection.parse({})["acr-values"]).toBe(false);
+		const s = await composed({ phr: [["pop"]] }, false);
+		for (const sent of ["phr", 7]) expect(await acrOf(s, { acr_values: sent })).toBeUndefined();
+		expect(s.begun.some((begun) => "acr" in begun)).toBe(false);
+	});
+
+	it("changes nothing of an app that leaves it off by having acr and login-gates composed: no answer, no log line, no metadata but what others put in the table", async () => {
+		const told = async (modules: Module[], config = {}) => {
+			const items: string[] = [];
+			const reader = defineModule(
+				{ name: "reader", replicaSafe: false, takes: [metadata] },
+				(m) => [
+					m.contribute(issuancePolicies).by(async (c) => {
+						const published = await c.collect(metadata);
+						items.push(...published.filter((i) => i.value !== undefined).map((i) => i.name));
+						return { name: "reader", judge: async () => ({ kind: "allowed" }) };
+					}),
+				],
+			);
+			const { log, lines } = recordingLog();
+			const s = await serve({}, [...modules, reader], subjectRevocationStandIn, config, log);
+			const outcome = await s.call({ assertion, acr_values: "phr" });
+			if (outcome.kind !== "issued") expect.unreachable("the passkey is asserted");
+			const check = await s.app.get(tokens).verifyAccess(String(outcome.body.access_token));
+			const grant = check.kind === "valid" ? check.grant : check;
+			await stop();
+			const said = lines().map(({ level, event }) => `${level} ${event}`);
+			return { members: Object.keys(outcome.body), grant, said, items };
+		};
+		const without = await told([]);
+		const levels = [acrModule, loginGatesModule, sessionStandIn];
+		expect(await told(levels)).toEqual(without);
+		expect(without.said).toEqual(["info http.listening"]);
+		// The operator's own table is what adds to the metadata, as it does without this grant.
+		const tabled = await told([...levels, others], acrConfig({ phr: [["pop"]] }));
+		expect([without.items, tabled.items]).toEqual([[], ["acr_values_supported"]]);
+		// So does what another module offers the table, as mfa-acr does beside mfa.
+		const offering = defineModule({ name: "offering", replicaSafe: false, takes: [] }, (m) => [
+			m.contribute(acrEntries).by(() => ({ acr: "offered", sets: [["pwd"]] })),
+		]);
+		const offered = await told([...levels, others, offering]);
+		expect(offered).toEqual({ ...without, items: ["acr_values_supported"] });
+	});
+
+	it("lets the table name an acr only this grant can meet, where it answers one and evidence adds the amr", async () => {
+		const only = { phrh: [["pop", "hwk"]] };
+		const refusals = [{ where: "acr.values.phrh" }];
+		await composed(only);
+		await stop();
+		await expect(composed(only, false)).rejects.toMatchObject({ refusals });
+		await expect(composed({ phrh: [["pop", "geo"]] })).rejects.toMatchObject({ refusals });
+	});
+
+	it("lets evidence read the metadata where the setting is off, asking for none of it", async () => {
+		const reading = defineModule(
+			{ name: "reading", replicaSafe: false, takes: [metadata] },
+			(m) => [
+				m.contribute(passkeyEvidence).by(async (c) => {
+					await c.collect(metadata);
+					return { member: "proof", adds: ["hwk"], judge: async () => ({ kind: "none" }) };
+				}),
+			],
+		);
+		const s = await serve({}, [acrModule, loginGatesModule, sessionStandIn, reading]);
+		expect((await grantOf(s, { proof: "p" })).amr).toEqual(pop);
+	});
+
+	it("takes all it names with the setting on", async () => {
+		const s = await composed();
+		expect((await takesUnused(s.input))["webauthn-login"]).toBeUndefined();
 	});
 });
 
@@ -785,11 +940,11 @@ describe("the operator section", () => {
 	const takes = (value: Record<string, unknown>) => loginSection.safeParse(value).success;
 
 	it("defaults to 60 requests in a window of 1m, read in seconds", () => {
-		expect(loginSection.parse({})).toEqual({ requests: 60, window: 60 });
+		expect(loginSection.parse({})).toEqual({ requests: 60, window: 60, "acr-values": false });
 	});
 
 	it("reads the window as an operator writes it, with a unit, from 1s to 1d", () => {
-		expect(loginSection.parse({ window: "30m" })).toEqual({ requests: 60, window: 1800 });
+		expect(loginSection.parse({ window: "30m" })).toMatchObject({ requests: 60, window: 1800 });
 		const bounds = ["0s", "1s", "1d", "86401s"].map((window) => takes({ window }));
 		expect(bounds).toEqual([false, true, true, false]);
 		expect(takes({ window: "1500ms" })).toBe(false);
