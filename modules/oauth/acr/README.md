@@ -14,7 +14,7 @@
 ## Offers
 - `acr`: the known acr among the request's `acr_values`, in the order asked; the first of given acr the amr meet; and the current acr, the first known, in the table's order, they meet.
 - Extension point `acrEntries`: table entries, an acr and the amr sets that meet it, keyed by acr; `isAmrSets` is the rule they follow.
-- Extension point `grantAmr`: the amr sets a grant's tokens can carry, one a kind of token, keyed by grant type.
+- Extension point `grantAmr`: the amr sets a grant's tokens can carry, one a kind of token, keyed by grant type; empty ones count as none.
 - Contribution to `issuer`'s metadata: `acr_values_supported`, the known acr: the operator's table in its order, then the entries; left out when empty.
 - Operator section: `values`, each acr and the amr sets that meet it, each set and each list non-empty; default empty.
 - `./testing`: `acrConfig`, a test configuration builder.
