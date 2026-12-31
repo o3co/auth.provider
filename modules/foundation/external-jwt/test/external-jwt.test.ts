@@ -59,6 +59,33 @@ describe("headers and keys", () => {
 		});
 	});
 
+	it("takes a token signed with ML-DSA where the caller allows it, by a JWK or a PEM", async () => {
+		const signer = await testSigner("ML-DSA-65", "pq");
+		const token = await signer.sign(fresh());
+		const allowed = { ...policy, algorithms: [...policy.algorithms, "ML-DSA-65"] } as Policy;
+		const written = [
+			{ inline: [signer.jwk] },
+			{ pem: [{ alg: "ML-DSA-65", pem: signer.pem, kid: "pq" }] },
+		] as const;
+		for (const keys of written) {
+			expect((await verifierOf(keys, allowed).verify(token)).kind).toBe("valid");
+			expect(await verifierOf(keys, policy).verify(token)).toEqual(invalid("algorithm"));
+		}
+		const other = await testSigner("ML-DSA-65", "pq");
+		expect(await verifierOf({ inline: [other.jwk] }, allowed).verify(token)).toEqual(
+			invalid("signature"),
+		);
+		expect(
+			await verifierOf(
+				{ inline: [signer.jwk] },
+				{
+					...policy,
+					algorithms: ["ML-DSA-44"],
+				},
+			).verify(await signer.sign(fresh(), { alg: "ML-DSA-44" })),
+		).toEqual(invalid("no-key"));
+	});
+
 	it("takes only the algorithms the caller allows, never none or a shared secret", async () => {
 		const signer = await testSigner("RS256");
 		const strict = verifierOf({ inline: [signer.jwk] }, { ...policy, algorithms: ["ES256"] });

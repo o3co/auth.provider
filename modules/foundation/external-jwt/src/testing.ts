@@ -13,6 +13,7 @@ const byAlg = {
 		encoding: {},
 	},
 	EdDSA: { pair: () => generateKeyPairSync("ed25519"), digest: null, encoding: {} },
+	"ML-DSA-65": { pair: () => generateKeyPairSync("ml-dsa-65"), digest: null, encoding: {} },
 };
 type TestAlgorithm = keyof typeof byAlg;
 
