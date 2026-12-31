@@ -2056,6 +2056,9 @@ importers:
       '@mod/keys':
         specifier: workspace:*
         version: link:../../foundation/keys
+      '@mod/public-keys':
+        specifier: workspace:*
+        version: link:../../foundation/public-keys
       '@mod/subject-attributes':
         specifier: workspace:*
         version: link:../../identity/subject-attributes
