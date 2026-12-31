@@ -40,7 +40,10 @@ export const challengeShape = /^[A-Za-z0-9_-]{43}$/;
 
 export interface IdTokenRequest {
 	readonly subject: string;
+	/** `client.id`. */
 	readonly clientId: string;
+	/** The client the redemption authenticated, whose record a maker reads its own section of. */
+	readonly client: Client;
 	readonly nonce?: string;
 	/** Epoch ms. */
 	readonly authenticatedAt: number;

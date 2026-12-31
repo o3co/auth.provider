@@ -2,6 +2,7 @@ import { type HintReader, hintReaders } from "@mod/authorize";
 import { selectionConsents } from "@mod/claims-selection";
 import claimsSelection from "@mod/claims-selection/module";
 import { claimsSelectionInMemory } from "@mod/claims-selection/testing";
+import type { Client } from "@mod/clients";
 import { type IdTokenMaker, idTokens, type RedemptionHook, redemptionHooks } from "@mod/code-grant";
 import http from "@mod/http/module";
 import { httpConfig } from "@mod/http/testing";
@@ -60,6 +61,15 @@ export const loginOf = (subject: string, source: string): AuthContext => ({
 		source,
 		values: { email: "alice@login.example", [userAttribute.emailVerified]: true, name: "Al" },
 	},
+});
+
+/** A client's record naming this algorithm for its ID tokens, or none. */
+export const clientOf = (id: string, alg?: string): Client => ({
+	id,
+	kind: "public",
+	method: "none",
+	registered: true,
+	section: <T>() => (alg === undefined ? {} : { "id-token-alg": alg }) as T,
 });
 
 export const makers = contract<readonly IdTokenMaker[]>("makers");
