@@ -3,7 +3,7 @@ import { contract, defineModule } from "@mod/kernel";
 import { accessTokenSigning, keys } from "./contract.ts";
 import { jwksResponse } from "./jwks/jwks.ts";
 import { section } from "./section.ts";
-import { type Ring, readRing } from "./signing/ring.ts";
+import { deprecatedForSigning, type Ring, readRing } from "./signing/ring.ts";
 import { accessSigner, signer } from "./signing/signer.ts";
 
 const ring = contract<Ring>("keys.ring");
@@ -20,6 +20,10 @@ export default defineModule({ name: "keys", replicaSafe: true, section, takes: [
 				`keys.${read.unreadable}`,
 				`not readable as a key of the kind ${alg} names: write a PEM key of that kind (the example's REPLACE- placeholder is none)`,
 			);
+		}
+		const { alg } = read.signing;
+		if (deprecatedForSigning(alg)) {
+			c.onStart(() => c.log.warn("keys.signing_algorithm_deprecated", { alg }));
 		}
 		return read;
 	}),
