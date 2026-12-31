@@ -385,7 +385,12 @@ export const coverage: Coverage = {
 		{
 			key: "oidc.id-token-alg",
 			weakens:
-				"other than `RS256`: the metadata lists no `RS256` (OpenID Connect Discovery 1.0 §3), and a relying party that registers no algorithm, so expects `RS256`, gets ID tokens signed with this one",
+				"other than `RS256`: the metadata lists no `RS256` (OpenID Connect Discovery 1.0 §3) unless `oidc.id-token-algorithms` does, and a relying party that registers no algorithm, so expects `RS256`, gets ID tokens signed with this one",
+		},
+		{
+			key: "oidc.id-token-algorithms",
+			weakens:
+				"an ID token given back as a hint is taken under any algorithm listed, so a logout is as strong as the weakest",
 		},
 		{
 			key: "dpop.nonce.required",

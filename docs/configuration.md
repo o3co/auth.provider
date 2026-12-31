@@ -532,6 +532,7 @@ From `@mod/oidc`.
 |---|---|---|---|---|---|---|
 | `oidc.id-token-lifetime` | string | `1h` |  |  |  | How long an ID token lasts: a duration with a unit, e.g. 1h. |
 | `oidc.id-token-alg` | string | `RS256` |  | `OIDC_ID_TOKEN_ALG` | `RS256` | The JWS algorithm ID tokens are signed with, which `keys` must sign with: RS256 unless written. Another warns at each start, as OpenID Connect Discovery 1.0 §3 has RS256 listed. |
+| `oidc.id-token-algorithms` | list of string |  |  |  |  | The JWS algorithms ID tokens may be signed with, `id-token-alg` among them, each one a current key in `keys` signs with: a client's `id-token-alg` may name any of them, and the metadata lists them. An ID token given back as a hint is taken under any of them, so logout is as strong as the weakest. Not written, `id-token-alg` alone, which `keys.signing` must then sign with. |
 
 ## outbound
 
@@ -976,7 +977,7 @@ From `@mod/oidc`.
 
 | Key | Type | Default | Required | Description |
 |---|---|---|---|---|
-| `sections.oidc.id-token-alg` | string |  |  | The JWS algorithm the client's ID tokens are signed with (`id_token_signed_response_alg`): the one `keys` signs with, the default; another is refused. |
+| `sections.oidc.id-token-alg` | string |  |  | The JWS algorithm the client's ID tokens are signed with (`id_token_signed_response_alg`): one of `oidc.id-token-algorithms`, or `oidc.id-token-alg` alone where that is not written; another is refused. `oidc.id-token-alg` where not given. |
 
 ### sections.rp-logout
 

@@ -813,6 +813,16 @@ describe("what the ID token maker is told", () => {
 		expect("acr" in (asked[1] ?? {})).toBe(false);
 	});
 
+	it("the client the redemption authenticated, its record as clients read it", async () => {
+		const asked: IdTokenRequest[] = [];
+		const s = await serve({ extra: [recordingMaker(asked)] });
+		const facts = { ...s.facts, scope: ["openid"] };
+		expect((await s.redeem(await s.app.get(codes).issue(facts))).status).toBe(200);
+		const [told] = asked;
+		expect(told?.client).toMatchObject({ id: facts.clientId, registered: true });
+		expect(told?.clientId).toBe(facts.clientId);
+	});
+
 	it("the nonce and the authentication time the code was issued with", async () => {
 		const asked: IdTokenRequest[] = [];
 		const s = await serve({ extra: [recordingMaker(asked)] });

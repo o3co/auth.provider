@@ -8,7 +8,7 @@ import { quietRuntime, recordingLog } from "@mod/kernel/testing";
 import { keysConfig } from "@mod/keys/testing";
 import { describe, expect, it } from "vitest";
 import { idTokenAlgOf } from "../src/contract.ts";
-import { booted, makers, published } from "./parts.ts";
+import { booted, clientOf, makers, published } from "./parts.ts";
 
 const runtime = quietRuntime();
 
@@ -42,6 +42,7 @@ const algOf = (token: string) =>
 const request = {
 	subject: "a",
 	clientId: "c",
+	client: clientOf("c"),
 	authenticatedAt: 0,
 	amr: [],
 	scope: ["openid"],
@@ -102,7 +103,7 @@ describe("the algorithm a client registers for its ID tokens [oidc-core-10.1-a]"
 			const client = await app.get(clients).find(id);
 			if (!client) throw new Error("no such client");
 			const [maker] = app.get(makers);
-			const token = (await maker?.make({ ...request, clientId: id })) ?? "";
+			const token = (await maker?.make({ ...request, clientId: id, client })) ?? "";
 			expect(app.get(idTokenAlgOf)(client), id).toBe(algOf(token));
 		}
 	});

@@ -237,6 +237,7 @@ Each workspace package, by the directory under `modules` it lies in, with its ki
 - `@mod/mfa-acr` (feature, `modules/oauth/mfa-acr`): Offers the acr a second factor meets as an entry of `acr`'s table, bridging `mfa` and `acr`.
 - `@mod/oidc` (feature, `modules/oauth/oidc`): Makes the ID token (a contribution to `code-grant`'s ID token makers, for the `openid` scope).
   - `claims` (`src/claims`): the claim table, and mapping a user's attributes through it.
+  - `hints` (`src/hints`): an ID token given back as a hint, judged.
 - `@mod/reauth` (feature, `modules/oauth/reauth`): Owns re-authentication requests: records asked for one authorization request, taken once, kept through the store the assembly wires.
 - `@mod/redirect-uris` (feature, `modules/oauth/redirect-uris`): Owns the rules of a client's redirect URIs: which may be registered, which given one matches a registered one, the URL an answer is sent back to, and how each is shown to a user.
 - `@mod/refresh` (feature, `modules/oauth/refresh`): Owns refresh tokens and their families: rotation on every use, reuse detection, family revocation.

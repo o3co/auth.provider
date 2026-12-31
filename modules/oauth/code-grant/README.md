@@ -12,7 +12,7 @@
 - A redemption's name from a code (`redemptionOf`): the name its record goes by, never the code; and how long a code lives (`lifetimeMs`).
 - A session closed or short since it was read throws `Unavailable`, for the caller to answer as it can; any other contradiction is a `TypeError`. `challengeShape` is offered for a request to be checked by.
 - The `authorization_code` grant (`codeGrantType`, taking its audience from the request) to `grants`' grant extension point, and the scope that asks for an ID token (the maker's, or none).
-- Extension point: the ID token maker, declaring its scope (two or more refuse boot). It is told the subject, client, nonce, authentication time (and whether the session knew it), amr, the code's acr if any, its scope, the session's handle and the redemption's name.
+- Extension point: the ID token maker, declaring its scope (two or more refuse boot). It is told the subject, client record, nonce, authentication time (and whether it is known), amr, the code's acr if any, its scope, the session's handle and the redemption's name.
 - Extension point: session redemptions, told the session's handle and the client of each code redeemed in a session.
 - Extension point: redemption hooks, one per name: pinned with the redemption's name and subject once the code is used up, then told the redemption facts after the additions.
 - Extension point: additions, one per answer field (one on the answer's own fields refuses boot): redemption facts → value or none, and optionally a revocation by redemption name.

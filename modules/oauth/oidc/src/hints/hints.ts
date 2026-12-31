@@ -1,6 +1,6 @@
 import type { HintReader } from "@mod/authorize";
 import type { Keys } from "@mod/keys";
-import type { Hint, IdTokenHints } from "./contract.ts";
+import type { Hint, IdTokenHints } from "../contract.ts";
 
 const nonEmpty = (value: unknown): value is string => typeof value === "string" && value.length > 0;
 
@@ -19,11 +19,16 @@ const clientOf = (aud: unknown, azp: unknown): string | undefined => {
  */
 const longestHint = 65_536;
 
-export function hintsOver(p: { keys: Keys; issuer: string }): IdTokenHints {
+export function hintsOver(p: {
+	readonly keys: Keys;
+	readonly issuer: string;
+	/** The operator's list, where there is one; else the default ring's keys take a hint. */
+	readonly algorithms?: readonly string[];
+}): IdTokenHints {
 	return {
 		check: async (token): Promise<Hint> => {
 			if (token.length > longestHint) return { kind: "invalid" };
-			const verified = await p.keys.verify(token, "JWT");
+			const verified = await p.keys.verify(token, "JWT", { algorithms: p.algorithms });
 			if (verified.kind !== "valid") return { kind: "invalid" };
 			const { iss, sub, iat, exp, sid, aud, azp } = verified.claims;
 			if (iss !== p.issuer || !nonEmpty(sub)) return { kind: "invalid" };

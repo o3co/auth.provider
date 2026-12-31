@@ -174,7 +174,7 @@ To shorten a delay: shorten `tokens.access-token-lifetime`, compose `subject-tok
   - Making the proxy strip or overwrite `X-Forwarded-For`, the forwarded scheme and the client-certificate header that clients send.
   - Bounding upload rates and connections per client in front. The app bounds a request's headers and the whole request (`http.headers-timeout`, `http.request-timeout`) and the connections it holds (`http.max-connections`), all clients together.
   - Synchronizing host clocks.
-  - Accepting that RP-initiated logout with a recent `id_token_hint` closes without asking the session the browser holds, where the hint names that session.
+  - Accepting that RP-initiated logout with a recent `id_token_hint` closes without asking the session the browser holds, where the hint names that session. Such a hint is taken under any algorithm `oidc.id-token-algorithms` lists, so whoever can forge under the weakest of them can log a browser out whose session's handle they know.
   - The [runbook's list](runbook.md#before-you-deploy) of what the deployment must provide.
 
 ## Browsers: sessions, cookies and CSRF
@@ -350,7 +350,8 @@ A space that keeps a digest over an input including a random or per-request valu
   - Stored secrets (TOTP secrets, the upstream tokens `federation-tokens` keeps, delegated credentials) are sealed by `seal`, with AES-256-GCM; a held login's upstream tokens too, where the default `upstream-handoff-seal` is composed.
 - **Left to you:**
   - Rotating keys as the [runbook](runbook.md#rotating-the-signing-key) describes.
-  - Writing `oidc.id-token-alg` other than `RS256`, with a `keys.signing` key of that algorithm. The metadata then lists no `RS256` (OpenID Connect Discovery 1.0 §3), and a relying party that registered no algorithm, and so expects `RS256`, gets ID tokens signed with yours; each start warns `oidc.id_token_alg_not_rs256`.
+  - Writing `oidc.id-token-alg` other than `RS256`, with a `keys.signing` key of that algorithm. The metadata then lists no `RS256` (OpenID Connect Discovery 1.0 §3) unless `oidc.id-token-algorithms` does, and a relying party that registered no algorithm, and so expects `RS256`, gets ID tokens signed with yours; each start warns `oidc.id_token_alg_not_rs256`.
+  - Listing in `oidc.id-token-algorithms` the algorithms clients may choose for their ID tokens: a client whose record comes from its own metadata document chooses among them too. A ring left out of the list signs no ID token.
   - Signing with EdDSA or ES256: elliptic curves under 384 bits are being withdrawn from signing, and each start warns `keys.signing_algorithm_deprecated` where `keys.signing` is of one. A ring of `keys.rings` of one is not warned of, whatever it signs.
   - Moving access tokens to a stronger algorithm with `tokens.access-token-alg`. Until the `expires-at` that `tokens.access-token-also-accepted` gives the old one, whoever can forge under it can still make access tokens, so keep it near; each start before it warns `tokens.access_token_also_accepted`.
   - The strength of a sealing of your own, contributed to `upstream-handoff`'s `handoffSealing` in place of `upstream-handoff-seal`.

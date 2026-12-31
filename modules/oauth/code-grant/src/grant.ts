@@ -1,3 +1,4 @@
+import type { Client } from "@mod/clients";
 import type { Grant, GrantOutcome } from "@mod/grants";
 import { sameSecret, Unavailable } from "@mod/kernel";
 import type { Sessions } from "@mod/session";
@@ -43,9 +44,10 @@ export const answerFields = new Set([
 const changed = (record: CodeRecord): ChangedCode => ({ value: toStored(record) });
 
 /** What the ID token maker is told about a redeemed code. */
-const idTokenRequest = (record: CodeRecord, clientId: string, name: string): IdTokenRequest => ({
+const idTokenRequest = (record: CodeRecord, client: Client, name: string): IdTokenRequest => ({
 	subject: record.subject,
-	clientId,
+	clientId: client.id,
+	client,
 	...(record.nonce !== undefined ? { nonce: record.nonce } : {}),
 	authenticatedAt: record.authenticatedAt,
 	...(record.authenticatedAtUnknown ? { authenticatedAtUnknown: true } : {}),
@@ -204,7 +206,7 @@ export function codeGrant(parts: {
 			}
 			const maker = idToken && record.scope.includes(idToken.scope) ? idToken : undefined;
 			const id =
-				maker && (await voidIfFails(() => maker.make(idTokenRequest(record, client.id, name))));
+				maker && (await voidIfFails(() => maker.make(idTokenRequest(record, client, name))));
 			const { token: _, ...access } = issued;
 			const redeemed: Redeemed = {
 				redemption: name,

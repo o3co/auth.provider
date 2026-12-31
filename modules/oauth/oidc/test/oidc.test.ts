@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 import oidc from "../src/module.ts";
 import {
 	booted,
+	clientOf,
 	composed,
 	hooks,
 	loginOf,
@@ -27,6 +28,7 @@ const runtime = quietRuntime({ clock: { now: () => now } });
 const request = (more: Partial<IdTokenRequest> = {}): IdTokenRequest => ({
 	subject: "a",
 	clientId: "c",
+	client: clientOf("c"),
 	authenticatedAt: now,
 	amr: [],
 	scope: ["openid"],
