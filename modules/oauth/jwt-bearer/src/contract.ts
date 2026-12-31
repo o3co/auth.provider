@@ -92,8 +92,6 @@ export interface SignerProofAsk {
 	 * makes it; all where not given. Where none may, it is invalid.
 	 */
 	readonly holds?: (thumbprint: string) => boolean;
-	/** The client it is for, which its issuer's `client` must allow; not given, that binds nothing. */
-	readonly client?: string;
 }
 
 /** JWTs the trusted issuers' signers sign for another module than the grant. */
@@ -105,7 +103,8 @@ export interface SignerProofs {
 	/**
 	 * Checks one as the grant checks an assertion, and that it names this server's issuer alone and
 	 * says when it was made. Uses nothing up: a caller that needs a proof once binds it to something
-	 * taken once. Throws Unavailable when the keys, the subject or its boundary cannot be told.
+	 * taken once, and one that issues for a client binds it to that client itself, as an issuer's
+	 * `client` binds no proof. Throws Unavailable when the keys, the subject or its boundary cannot be told.
 	 */
 	verify(proof: string, ask: SignerProofAsk): Promise<SignerProof>;
 }
