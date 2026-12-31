@@ -7,6 +7,7 @@ import { contract, defineModule } from "@mod/kernel";
 import { quietRuntime, recordingLog } from "@mod/kernel/testing";
 import { keysConfig } from "@mod/keys/testing";
 import { describe, expect, it } from "vitest";
+import { idTokenAlgOf } from "../src/contract.ts";
 import { booted, makers, published } from "./parts.ts";
 
 const runtime = quietRuntime();
@@ -92,6 +93,18 @@ describe("the algorithm a client registers for its ID tokens [oidc-core-10.1-a]"
 		const app = await withClients([registered], edDsa);
 		const [maker] = app.get(makers);
 		expect(algOf((await maker?.make(request)) ?? "")).toBe("EdDSA");
+	});
+
+	it("is told from the client's record, as its ID tokens are signed, whether it registers one or not", async () => {
+		const naming = publicClient({ id: "n", sections: { oidc: { "id-token-alg": "EdDSA" } } });
+		const app = await withClients([naming, publicClient({ id: "c" })], edDsa);
+		for (const id of ["n", "c"]) {
+			const client = await app.get(clients).find(id);
+			if (!client) throw new Error("no such client");
+			const [maker] = app.get(makers);
+			const token = (await maker?.make({ ...request, clientId: id })) ?? "";
+			expect(app.get(idTokenAlgOf)(client), id).toBe(algOf(token));
+		}
 	});
 
 	it("refuses to start where a registered client names another, by its place and the setting's path alone", async () => {

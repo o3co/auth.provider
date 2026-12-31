@@ -1,4 +1,5 @@
 import type { Target } from "@mod/claims-selection";
+import type { Client } from "@mod/clients";
 import { contract } from "@mod/kernel";
 
 /** A released claim's value: a string, a boolean, or a list of strings. */
@@ -41,3 +42,9 @@ export interface IdTokenHints {
 }
 
 export const idTokenHints = contract<IdTokenHints>("oidc.id-token-hints");
+
+/**
+ * The JWS algorithm a client's ID tokens are signed with, from its record already read; for a token
+ * that must be signed as the client's ID tokens are.
+ */
+export const idTokenAlgOf = contract<(client: Client) => string>("oidc.id-token-alg-of");

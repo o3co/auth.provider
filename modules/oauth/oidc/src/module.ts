@@ -12,7 +12,7 @@ import { userAttribute } from "@mod/users";
 import { z } from "zod";
 import { clientCopyOf, clientSectionOf, requiredAlg } from "./alg.ts";
 import { claimsOf, scopeOfClaim, tableClaims, tableScopes } from "./claims/table.ts";
-import { idTokenHints, type ReleasedClaims, releasedClaims } from "./contract.ts";
+import { idTokenAlgOf, idTokenHints, type ReleasedClaims, releasedClaims } from "./contract.ts";
 import { hintReaderOf, hintsOver } from "./hints.ts";
 
 const section = z.strictObject({
@@ -82,6 +82,11 @@ export default defineModule(
 				});
 			}
 			return alg;
+		}),
+		// One for every client: a record naming another is refused by the section.
+		m.provide(idTokenAlgOf).by(async (c) => {
+			const alg = await c.get(idTokenAlg);
+			return () => alg;
 		}),
 		m.contribute(metadataSections).by(async (c) => clientSectionOf(await c.get(idTokenAlg))),
 		m
