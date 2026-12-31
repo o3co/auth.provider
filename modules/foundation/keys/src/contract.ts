@@ -33,8 +33,9 @@ export const accessTokenSigning = contract<AccessTokenSigning>("keys.access-sign
 	takenBy: ["tokens"],
 });
 
-export { isCanonicalJws } from "./material/jws.ts";
+// Deprecated here: `public-keys` owns them, and a caller takes them from it.
 export {
+	isCanonicalJws,
 	isVerifyAlgorithm,
 	type Jwk,
 	type PemForm,
@@ -45,5 +46,5 @@ export {
 	type VerifyAlgorithm,
 	verifiesUnder,
 	verifyAlgorithms,
-} from "./material/public.ts";
+} from "@mod/public-keys";
 export { bearerToken, secretBytes } from "./secret/secret.ts";

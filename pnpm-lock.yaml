@@ -493,6 +493,9 @@ importers:
       '@mod/kernel':
         specifier: workspace:*
         version: link:../kernel
+      '@mod/public-keys':
+        specifier: workspace:*
+        version: link:../public-keys
       jose:
         specifier: 6.2.15
         version: 6.2.15

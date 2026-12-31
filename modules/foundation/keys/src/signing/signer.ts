@@ -1,4 +1,5 @@
 import type { Log } from "@mod/kernel";
+import { isCanonicalJws } from "@mod/public-keys";
 import {
 	CompactSign,
 	compactVerify,
@@ -6,7 +7,6 @@ import {
 	type ProtectedHeaderParameters,
 } from "jose";
 import type { AccessTokenSigning, Keys, VerifyResult } from "../contract.ts";
-import { isCanonicalJws } from "../material/jws.ts";
 import { expired, type Ring, type RingKey } from "./ring.ts";
 
 const encoder = new TextEncoder();
