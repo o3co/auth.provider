@@ -111,7 +111,7 @@ flowchart LR
 | `@mod/cookies` | foundation | `@mod/http`, `@mod/kernel`, `@mod/request-source` |
 | `@mod/erasure-extensions` | foundation | `@mod/kernel` |
 | `@mod/erasure-journal` | foundation | `@mod/kernel` |
-| `@mod/external-jwt` | foundation | `@mod/kernel`, `@mod/keys`, `@mod/outbound` |
+| `@mod/external-jwt` | foundation | `@mod/kernel`, `@mod/outbound`, `@mod/public-keys` |
 | `@mod/host-entries` | foundation | `@mod/address-reach` |
 | `@mod/http` | foundation | `@mod/client-certificate`, `@mod/kernel`, `@mod/request-source`, `@mod/url-setting` |
 | `@mod/http-ops` | feature | `@mod/http`, `@mod/kernel`, `@mod/metrics` |
@@ -174,23 +174,23 @@ flowchart LR
 | `@mod/authorize` | feature | `@mod/acr`, `@mod/audit`, `@mod/claims-selection`, `@mod/client-allowance`, `@mod/client-documents`, `@mod/clients`, `@mod/code-grant`, `@mod/consent`, `@mod/grants`, `@mod/http`, `@mod/issuer`, `@mod/kernel`, `@mod/login-gates`, `@mod/rate-limit`, `@mod/reauth`, `@mod/redirect-uris`, `@mod/request-source`, `@mod/session`, `@mod/token-endpoint`, `@mod/tokens`, `@mod/url-setting` |
 | `@mod/claims-selection` | feature | `@mod/client-allowance`, `@mod/clients`, `@mod/code-grant`, `@mod/erasure-extensions`, `@mod/grants`, `@mod/kernel` |
 | `@mod/client-allowance` | feature | `@mod/clients`, `@mod/kernel` |
-| `@mod/client-assertion` | feature | `@mod/clients`, `@mod/external-jwt`, `@mod/http`, `@mod/issuer`, `@mod/kernel`, `@mod/keys`, `@mod/outbound`, `@mod/outbound-policy`, `@mod/token-endpoint`, `@mod/url-setting` |
+| `@mod/client-assertion` | feature | `@mod/clients`, `@mod/external-jwt`, `@mod/http`, `@mod/issuer`, `@mod/kernel`, `@mod/outbound`, `@mod/outbound-policy`, `@mod/public-keys`, `@mod/token-endpoint`, `@mod/url-setting` |
 | `@mod/client-credentials` | feature | `@mod/client-allowance`, `@mod/grants`, `@mod/issuer`, `@mod/kernel` |
 | `@mod/clients-cimd` | feature | `@mod/client-allowance`, `@mod/client-documents`, `@mod/clients`, `@mod/code-grant`, `@mod/grants`, `@mod/host-entries`, `@mod/issuer`, `@mod/kernel`, `@mod/outbound`, `@mod/outbound-policy`, `@mod/refresh`, `@mod/url-setting` |
 | `@mod/code-grant` | feature | `@mod/client-allowance`, `@mod/clients`, `@mod/erasure-extensions`, `@mod/grants`, `@mod/issuer`, `@mod/kernel`, `@mod/sender-binding`, `@mod/session`, `@mod/tokens` |
 | `@mod/consent` | feature | `@mod/audit`, `@mod/client-documents`, `@mod/clients`, `@mod/csrf`, `@mod/erasure-extensions`, `@mod/http`, `@mod/kernel`, `@mod/redirect-uris`, `@mod/request-source`, `@mod/session`, `@mod/url-setting` |
 | `@mod/device-grant` | feature | `@mod/audit`, `@mod/client-allowance`, `@mod/clients`, `@mod/csrf`, `@mod/erasure-extensions`, `@mod/grants`, `@mod/http`, `@mod/issuer`, `@mod/kernel`, `@mod/rate-limit`, `@mod/request-source`, `@mod/session`, `@mod/subject-revocation`, `@mod/token-endpoint`, `@mod/tokens`, `@mod/url-setting` |
 | `@mod/discovery` | feature | `@mod/http`, `@mod/issuer`, `@mod/kernel` |
-| `@mod/dpop` | feature | `@mod/http`, `@mod/issuer`, `@mod/kernel`, `@mod/keys`, `@mod/rate-limit`, `@mod/sender-binding` |
+| `@mod/dpop` | feature | `@mod/http`, `@mod/issuer`, `@mod/kernel`, `@mod/keys`, `@mod/public-keys`, `@mod/rate-limit`, `@mod/sender-binding` |
 | `@mod/exchange-id-tokens` | feature | `@mod/clients`, `@mod/external-jwt`, `@mod/kernel`, `@mod/subject-revocation`, `@mod/token-exchange`, `@mod/users` |
 | `@mod/grants` | feature | `@mod/clients`, `@mod/http`, `@mod/kernel`, `@mod/sender-binding`, `@mod/tokens` |
 | `@mod/issuer` | feature | `@mod/http`, `@mod/kernel`, `@mod/url-setting` |
-| `@mod/jwt-bearer` | feature | `@mod/client-allowance`, `@mod/clients`, `@mod/external-jwt`, `@mod/grants`, `@mod/host-entries`, `@mod/http`, `@mod/issuer`, `@mod/kernel`, `@mod/keys`, `@mod/outbound`, `@mod/resource-indicators`, `@mod/sender-binding`, `@mod/subject-revocation`, `@mod/token-endpoint`, `@mod/users` |
+| `@mod/jwt-bearer` | feature | `@mod/client-allowance`, `@mod/clients`, `@mod/external-jwt`, `@mod/grants`, `@mod/host-entries`, `@mod/http`, `@mod/issuer`, `@mod/kernel`, `@mod/outbound`, `@mod/public-keys`, `@mod/resource-indicators`, `@mod/sender-binding`, `@mod/subject-revocation`, `@mod/token-endpoint`, `@mod/users` |
 | `@mod/jwt-bearer-id-tokens` | feature | `@mod/exchange-id-tokens`, `@mod/jwt-bearer`, `@mod/kernel` |
 | `@mod/jwt-bearer-users` | feature | `@mod/jwt-bearer`, `@mod/kernel`, `@mod/users` |
 | `@mod/logout` | feature | `@mod/audit`, `@mod/csrf`, `@mod/http`, `@mod/kernel`, `@mod/request-source`, `@mod/session` |
 | `@mod/mfa-acr` | feature | `@mod/acr`, `@mod/kernel`, `@mod/mfa`, `@mod/mfa-extensions`, `@mod/mfa-reading` |
-| `@mod/oidc` | feature | `@mod/authorize`, `@mod/claims-selection`, `@mod/client-documents`, `@mod/clients`, `@mod/code-grant`, `@mod/issuer`, `@mod/kernel`, `@mod/keys`, `@mod/subject-attributes`, `@mod/users` |
+| `@mod/oidc` | feature | `@mod/authorize`, `@mod/claims-selection`, `@mod/client-documents`, `@mod/clients`, `@mod/code-grant`, `@mod/issuer`, `@mod/kernel`, `@mod/keys`, `@mod/public-keys`, `@mod/subject-attributes`, `@mod/users` |
 | `@mod/reauth` | feature | `@mod/kernel`, `@mod/session` |
 | `@mod/redirect-uris` | feature | `@mod/client-documents`, `@mod/clients`, `@mod/url-setting` |
 | `@mod/refresh` | feature | `@mod/audit`, `@mod/claims-selection`, `@mod/client-allowance`, `@mod/clients`, `@mod/code-grant`, `@mod/erasure-extensions`, `@mod/grants`, `@mod/issuer`, `@mod/kernel`, `@mod/sender-binding`, `@mod/session`, `@mod/subject-revocation`, `@mod/token-control`, `@mod/tokens` |
@@ -360,6 +360,6 @@ flowchart LR
 | `@mod/ledger-wire` | protocol | none |
 | `@mod/mfa-witness-http` | feature | `@mod/kernel`, `@mod/keys`, `@mod/ledger-wire`, `@mod/mfa-witness`, `@mod/outbound`, `@mod/outbound-policy`, `@mod/url-setting` |
 | `@mod/passkey-witness-http` | feature | `@mod/kernel`, `@mod/keys`, `@mod/ledger-wire`, `@mod/outbound`, `@mod/outbound-policy`, `@mod/passkey-witness`, `@mod/url-setting` |
-| `@mod/signer-keys-http` | feature | `@mod/jwt-bearer`, `@mod/kernel`, `@mod/keys`, `@mod/outbound`, `@mod/outbound-policy`, `@mod/url-setting` |
+| `@mod/signer-keys-http` | feature | `@mod/jwt-bearer`, `@mod/kernel`, `@mod/keys`, `@mod/outbound`, `@mod/outbound-policy`, `@mod/public-keys`, `@mod/url-setting` |
 | `@mod/subject-revocation-http` | feature | `@mod/audit`, `@mod/http`, `@mod/kernel`, `@mod/keys`, `@mod/rate-limit`, `@mod/request-source`, `@mod/subject-revocation`, `@mod/users` |
 | `@mod/users-http` | adapter | `@mod/kernel`, `@mod/keys`, `@mod/ledger-wire`, `@mod/outbound`, `@mod/outbound-policy`, `@mod/url-setting`, `@mod/users` |
