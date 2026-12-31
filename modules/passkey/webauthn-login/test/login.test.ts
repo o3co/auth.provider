@@ -30,7 +30,12 @@ import { type IssuanceRequest, issuancePolicies, subjectChecks, tokens } from "@
 import { tokensStandIn } from "@mod/tokens/testing";
 import { type BySubject, users } from "@mod/users";
 import { afterEach, describe, expect, it } from "vitest";
-import { passkeyAmr, webauthnGrantType } from "../src/contract.ts";
+import {
+	type PasskeyEvidence,
+	passkeyAmr,
+	passkeyEvidence,
+	webauthnGrantType,
+} from "../src/contract.ts";
 import { type LoginParts, passkeyGrant } from "../src/grant/grant.ts";
 import login from "../src/module.ts";
 import { section as loginSection } from "../src/section.ts";
@@ -461,6 +466,194 @@ describe("the passkey grant", () => {
 		const s = await serve();
 		s.state.down = true;
 		await expect(s.call({ assertion })).rejects.toSatisfy(isUnavailable);
+	});
+});
+
+describe("evidence beside the assertion", () => {
+	type Verdict = Awaited<ReturnType<PasskeyEvidence["judge"]>>;
+	/** Evidence of `member` that answers `verdict`, and what it was asked with. */
+	const evidence = (verdict: () => Verdict, member = "proof", adds = ["hwk"]) => {
+		const asked: Parameters<PasskeyEvidence["judge"]>[] = [];
+		const module = defineModule(
+			{ name: `evidence-${member}`, replicaSafe: false, takes: [] },
+			(m) => [
+				m.contribute(passkeyEvidence).by(() => ({
+					member,
+					adds,
+					judge: async (...input) => {
+						asked.push(input);
+						return verdict();
+					},
+				})),
+			],
+		);
+		return { asked, module };
+	};
+	const adding =
+		(...amr: string[]) =>
+		() =>
+			({ kind: "adds", amr }) as const;
+	const amrOf = async (
+		s: Awaited<ReturnType<typeof serve>>,
+		outcome: Awaited<ReturnType<typeof s.call>>,
+	) => {
+		if (outcome.kind !== "issued") expect.unreachable("the passkey is asserted");
+		const check = await s.app.get(tokens).verifyAccess(String(outcome.body.access_token));
+		return check.kind === "valid" ? check.grant.amr : check.reason;
+	};
+
+	it("adds its amr to pop, and starts no family though the client is allowed one", async () => {
+		const e = evidence(adding("hwk"));
+		const s = await serve({}, [e.module]);
+		const outcome = await s.call({ assertion, proof: "p" });
+		expect(await amrOf(s, outcome)).toEqual(["pop", "hwk"]);
+		expect(outcome.kind === "issued" && "refresh_token" in outcome.body).toBe(false);
+		expect(s.begun).toEqual([]);
+	});
+
+	it("is asked with the member as sent, the assertion's facts, and the request's client and binding", async () => {
+		const e = evidence(adding("hwk"));
+		const s = await serve({}, [e.module]);
+		const registrar = { by: "devices", id: "d1" };
+		s.state.answer = { ...asserted(now - 5000, false), registrar } as Asserted;
+		await s.call({ assertion, proof: { any: ["shape"] } }, "pub", "thumb");
+		s.state.answer = asserted(now - 5000);
+		await s.call({ assertion, proof: null });
+		const challenge = "c".repeat(43);
+		expect(e.asked).toEqual([
+			[
+				{ any: ["shape"] },
+				{ subject: "alice", challenge, userVerified: false, registrar },
+				{
+					client: expect.objectContaining({ id: "pub" }),
+					binding: { member: "jkt", confirmation: "thumb", tokenType: "DPoP" },
+				},
+			],
+			[
+				null,
+				{ subject: "alice", challenge, userVerified: true },
+				{ client: expect.objectContaining({ id: "app" }) },
+			],
+		]);
+	});
+
+	it("is not asked by a request without its member, which logs in as before", async () => {
+		const e = evidence(adding("hwk"));
+		const s = await serve({}, [e.module]);
+		const outcome = await s.call({ assertion });
+		expect(e.asked).toEqual([]);
+		expect(await amrOf(s, outcome)).toEqual(["pop"]);
+		expect(outcome.kind === "issued" && outcome.body.refresh_token).toBe("fam.secret");
+	});
+
+	it("leaves the login as one without it where it adds nothing", async () => {
+		const s = await serve({}, [evidence(() => ({ kind: "none" })).module]);
+		const outcome = await s.call({ assertion, proof: "p" });
+		expect(await amrOf(s, outcome)).toEqual(["pop"]);
+		expect(outcome.kind === "issued" && outcome.body.refresh_token).toBe("fam.secret");
+		expect(s.begun).toMatchObject([{ amr: ["pop"] }]);
+	});
+
+	it("refuses with the answer of every refusal, recording its reason and asking no policy", async () => {
+		const policies: IssuanceRequest[] = [];
+		const watching = defineModule({ name: "watching", replicaSafe: false, takes: [] }, (m) => [
+			m.contribute(issuancePolicies).by(() => ({
+				name: "test-policy",
+				judge: async (request) => {
+					policies.push(request);
+					return { kind: "allowed" };
+				},
+			})),
+		]);
+		const e = evidence(() => ({ kind: "refused", reason: "another_use" }));
+		const s = await serve({}, [e.module, watching]);
+		const refused = await s.call({ assertion, proof: "p" });
+		expect(s.events).toEqual([
+			{
+				kind: "passkey.login.refused",
+				attributes: { client: "app", reason: "another_use" },
+				at: now,
+			},
+		]);
+		expect([policies, s.begun]).toEqual([[], []]);
+		s.state.answer = { kind: "refused", reason: "signature" };
+		expect(await s.call({ assertion })).toEqual(refused);
+	});
+
+	it("is not asked where the assertion, the scope, the boundary or the user is refused", async () => {
+		const e = evidence(adding("hwk"));
+		const s = await serve({}, [e.module]);
+		const call = (more = {}) => s.call({ assertion, proof: "p", ...more });
+		expect(await call({ scope: "admin" })).toMatchObject({ error: "invalid_scope" });
+		s.state.answer = { kind: "refused", reason: "signature" };
+		expect(await call()).toMatchObject({ error: "invalid_grant" });
+		s.state.answer = asserted(now - 5000);
+		s.state.user = { kind: "none" };
+		expect(await call()).toMatchObject({ error: "invalid_grant" });
+		await s.app.get(subjectRevocation).revoke("alice");
+		expect(await call()).toMatchObject({ error: "invalid_grant" });
+		expect(e.asked).toEqual([]);
+	});
+
+	it("is unavailable where it cannot tell, issuing nothing", async () => {
+		const down = evidence(() => {
+			throw new Unavailable("ledger");
+		});
+		const s = await serve({}, [down.module]);
+		await expect(s.call({ assertion, proof: "p" })).rejects.toSatisfy(isUnavailable);
+		expect([s.events, s.begun]).toEqual([[], []]);
+	});
+
+	it("throws where it adds an amr it did not declare, issuing nothing", async () => {
+		const s = await serve({}, [evidence(adding("hwk", "mfa")).module]);
+		await expect(s.call({ assertion, proof: "p" })).rejects.toThrow(TypeError);
+		expect(s.begun).toEqual([]);
+	});
+
+	it("adds what each of two proves, every value once, and refuses where either does", async () => {
+		const one = evidence(adding("hwk"));
+		let second: Verdict = { kind: "adds", amr: ["hwk", "geo"] };
+		const two = evidence(() => second, "place", ["hwk", "geo"]);
+		const s = await serve({}, [one.module, two.module]);
+		const both = { assertion, proof: "p", place: "q" };
+		expect(await amrOf(s, await s.call(both))).toEqual(["pop", "hwk", "geo"]);
+		second = { kind: "none" };
+		expect(await amrOf(s, await s.call(both))).toEqual(["pop", "hwk"]);
+		expect(s.begun).toEqual([]);
+		second = { kind: "refused", reason: "elsewhere" };
+		expect(await s.call(both)).toMatchObject({ error: "invalid_grant" });
+	});
+
+	it("refuses to start with evidence of a member the grant itself reads", async () => {
+		for (const member of ["assertion", "scope"]) {
+			await expect(
+				serve({}, [evidence(adding("hwk"), member).module]),
+				member,
+			).rejects.toMatchObject({
+				refusals: [
+					{
+						where: "webauthn-login",
+						reason: `evidence of a member the grant itself reads: ${member}`,
+					},
+				],
+			});
+		}
+	});
+
+	it("refuses to start with evidence that declares it adds nothing, or pop, which every login has", async () => {
+		for (const adds of [[], ["pop"], ["hwk", "pop"]]) {
+			await expect(
+				serve({}, [evidence(adding(), "proof", adds).module]),
+				adds.join(),
+			).rejects.toMatchObject({
+				refusals: [
+					{
+						where: "webauthn-login",
+						reason: "evidence whose declared amr is empty or holds pop: proof",
+					},
+				],
+			});
+		}
 	});
 });
 

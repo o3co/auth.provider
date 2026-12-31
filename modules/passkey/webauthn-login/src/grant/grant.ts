@@ -9,6 +9,7 @@ import { type SubjectRevocation, subjectRevocation } from "@mod/subject-revocati
 import { type Users, users } from "@mod/users";
 import events from "../audit-events.ts";
 import { passkeyAmr, webauthnGrantType } from "../contract.ts";
+import { evidenceIn, evidenceTakes, type Judge } from "../evidence/evidence.ts";
 import { requesterFor } from "../requester.ts";
 
 type Refusal = Extract<Awaited<ReturnType<Passkeys["assert"]>>, { kind: "refused" }>["reason"];
@@ -42,12 +43,21 @@ export interface LoginParts {
 	readonly lineage: Lineage;
 	readonly revocation: SubjectRevocation;
 	readonly users: Pick<Users, "bySubject">;
+	readonly evidence: Judge;
 	readonly audit: Pick<Audit, "record">;
 	readonly issuer: string;
 }
 
 /** What `passkeyGrantIn` takes from the build context. */
-export const grantTakes = [passkeys, lineage, subjectRevocation, users, audit, issuer] as const;
+export const grantTakes = [
+	passkeys,
+	lineage,
+	subjectRevocation,
+	users,
+	audit,
+	issuer,
+	...evidenceTakes,
+] as const;
 
 /** The grant over the contracts the assembly gives. */
 export const passkeyGrantIn = async (c: BuildContext<unknown>) =>
@@ -56,6 +66,7 @@ export const passkeyGrantIn = async (c: BuildContext<unknown>) =>
 		lineage: await c.get(lineage),
 		revocation: await c.get(subjectRevocation),
 		users: await c.get(users),
+		evidence: await evidenceIn(c),
 		audit: await c.get(audit),
 		issuer: (await c.get(issuer)).url,
 	});
@@ -66,7 +77,8 @@ export function passkeyGrant(p: LoginParts): Grant {
 		grantType: webauthnGrantType,
 		readsAmbient: "none",
 		bodies: ["json"],
-		handle: async ({ client, param, value, binding, issue }) => {
+		handle: async (input) => {
+			const { client, param, value, binding, issue } = input;
 			// One answer for every refusal, so it never tells whether a credential is registered.
 			const notAccepted = (reason: string) => {
 				declaredAudit(p.audit, events).record("passkey.login.refused", {
@@ -94,7 +106,9 @@ export function passkeyGrant(p: LoginParts): Grant {
 			const known = await p.users.bySubject(subject);
 			if (known.kind === "unanswerable") throw new Unavailable("users");
 			if (known.kind !== "user") return notAccepted("unknown_user");
-			const amr = passkeyAmr;
+			const judged = await p.evidence(input, asserted);
+			if (judged.kind === "refused") return notAccepted(judged.reason);
+			const amr = [...passkeyAmr, ...judged.added];
 			// The holder is known only once `passkeys` has taken the challenge, so `issue` alone asks.
 			// issue binds the access token itself; the family is handed the binding here.
 			const issued = await issue({
@@ -109,16 +123,20 @@ export function passkeyGrant(p: LoginParts): Grant {
 			});
 			if (issued.kind === "refused") return issued;
 			const { access } = issued;
-			const refreshToken = await p.lineage.start({
-				client,
-				subject,
-				scope,
-				audience,
-				authenticatedAt,
-				amr,
-				...(binding ? { binding } : {}),
-				access: { id: access.id, expiresAt: access.expiresAt },
-			});
+			// What evidence proves holds for the request that carried it; a family would go on saying it.
+			const refreshToken =
+				judged.added.length > 0
+					? undefined
+					: await p.lineage.start({
+							client,
+							subject,
+							scope,
+							audience,
+							authenticatedAt,
+							amr,
+							...(binding ? { binding } : {}),
+							access: { id: access.id, expiresAt: access.expiresAt },
+						});
 			return {
 				kind: "issued",
 				body: {
