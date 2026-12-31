@@ -279,6 +279,7 @@ Each workspace package, by the directory under `modules` it lies in, with its ki
   - `fencing` (`src/fencing`): the fence a bundle of credentials passes before any of it is answered.
   - `issuance` (`src/issuance`): the judgment `admits` and `issue` share, and the issuing `issue` does over it.
   - `standing` (`src/standing`): a token's standing time, as its claim writes and reads it.
+  - `verification` (`src/verification`): an access token read back, for everything but its revocation.
 - `@mod/userinfo` (feature, `modules/oauth/userinfo`): Serves OIDC's userinfo: admits the access token a request presents, checks the session it was issued in, and answers `sub` and the claims `oidc` releases for its scope and the selection `claims-selection` kept for the token.
 - `@mod/verified-email` (feature, `modules/oauth/verified-email`): Contributes the issuance policy `verified-email`: no access token for a subject whose email users has not stated verified.
 
