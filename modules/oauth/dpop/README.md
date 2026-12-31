@@ -8,7 +8,7 @@
 - The token format. Where a binding is demanded: the caller's.
 
 ## Offers
-- Composition definition only. The binding kind: `cnf` member `jkt`, named `dpop` for operators, token type `DPoP`, explicit (it wins over an ambient binding, such as a certificate, a request also proves).
+- Composition definition only. The binding kind: `cnf` member `jkt`, named `dpop` for operators, token type `DPoP`, explicit (it wins over an ambient binding, such as a certificate, a request also proves), and proving a key: its confirmation is the thumbprint of the proof's key, as its header writes it.
 - Contribution to `issuer`'s metadata: `dpop_signing_alg_values_supported`, the allowed algorithms.
 - Store interface for spent proofs, `spentProofs`: save a name for a lifetime, answering `created` or `exists`.
   - Requirements (`spentProofsNeeds`): no eviction, survives a crash, never rolled back by failover.

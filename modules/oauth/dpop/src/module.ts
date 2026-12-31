@@ -117,6 +117,7 @@ export default defineModule(
 				name: "dpop",
 				tokenType: "DPoP",
 				explicit: true,
+				provesKey: true,
 				read: async (request, scene, issuer) => {
 					const origin = new URL(issuer).origin;
 					const checked = await readProof(request, scene, { ...rules, origin }, c.clock.now());
