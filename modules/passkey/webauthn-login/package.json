@@ -14,6 +14,7 @@
 		"./audit-events": "./src/audit-events.ts"
 	},
 	"dependencies": {
+		"@mod/acr": "workspace:*",
 		"@mod/audit": "workspace:*",
 		"@mod/client-allowance": "workspace:*",
 		"@mod/grants": "workspace:*",
@@ -30,7 +31,9 @@
 	"devDependencies": {
 		"@mod/clients": "workspace:*",
 		"@mod/http-server": "workspace:*",
+		"@mod/login-gates": "workspace:*",
 		"@mod/secret-hash": "workspace:*",
+		"@mod/session": "workspace:*",
 		"@mod/store": "workspace:*",
 		"@mod/token-endpoint": "workspace:*",
 		"@mod/tokens": "workspace:*",
