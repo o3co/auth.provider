@@ -108,9 +108,11 @@ export default defineModule(
 					reason: "an access token issued cannot be revoked before it expires",
 				});
 			}
-			for (const { alg, "expires-at": until } of choice.alsoAccepted) {
-				c.log.warn("tokens.access_token_also_accepted", { alg, until });
-			}
+			c.onStart(() => {
+				for (const { alg, "expires-at": until } of choice.alsoAccepted()) {
+					c.log.warn("tokens.access_token_also_accepted", { alg, until });
+				}
+			});
 			const conditions = [...(await c.collect(accessConditions)), ...subjects];
 			const denylist = denylistOver(
 				denylisted(c.section) ? await c.get(revokedTokens) : undefined,

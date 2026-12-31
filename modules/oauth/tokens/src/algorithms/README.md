@@ -9,7 +9,7 @@ Internal module of `tokens`: which algorithm signs access tokens, and which are 
 - The keys, their rings and an algorithm's strength (`keys`). What a token holds (`issuance`, `verification`). The warning and the refusal of boot themselves (the package's).
 
 ## Offers
-- `chosenBy` (the settings, `keys`' `accessTokenSigning`, the clock) → chosen: `sign` and `verify` with the choice made, and the further algorithms still taken now; or refused, with the setting and the reason.
+- `chosenBy` (the settings, `keys`' `accessTokenSigning`, the clock) → chosen: `sign` and `verify` with the choice made, and the further algorithms taken at the time it is asked, which each start warns of; or refused, with the setting and the reason.
 
 ## Invariants
 - With no `access-token-alg`, nothing is named to `keys`: the default ring signs and verifies.

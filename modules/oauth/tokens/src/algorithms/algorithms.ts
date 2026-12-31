@@ -19,8 +19,8 @@ type Choice =
 	| {
 			readonly kind: "chosen";
 			readonly signing: ChosenSigning;
-			/** The further algorithms still taken now. */
-			readonly alsoAccepted: readonly AlsoAccepted[];
+			/** The further algorithms taken at the time it is asked. */
+			alsoAccepted(): readonly AlsoAccepted[];
 	  }
 	| { readonly kind: "refused"; readonly setting: string; readonly reason: string };
 
@@ -47,7 +47,7 @@ export function chosenBy(
 						sign: (claims) => signing.sign(claims),
 						verify: (token) => signing.verify(token),
 					},
-					alsoAccepted: [],
+					alsoAccepted: () => [],
 				};
 	}
 	// The reasons name settings alone: a refusal holds no configuration value.
@@ -78,6 +78,6 @@ export function chosenBy(
 			verify: (token) =>
 				signing.verify(token, { algorithms: [alg, ...inForce().map((entry) => entry.alg)] }),
 		},
-		alsoAccepted: inForce(),
+		alsoAccepted: inForce,
 	};
 }

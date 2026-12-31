@@ -3,6 +3,7 @@ import { assemble, BootRefused } from "@mod/kernel";
 import { quietRuntime, recordingLog } from "@mod/kernel/testing";
 import { afterEach, describe, expect, it } from "vitest";
 import { composedConfig, composedModules, issueFor } from "../../../test/composed.ts";
+import { revokedInMemory } from "../../../test/revoked.ts";
 import { tokens } from "../../contract.ts";
 
 const january = Date.parse("2026-01-01T00:00:00Z");
@@ -16,6 +17,7 @@ const pem = (key: KeyObject) => key.export({ format: "pem", type: "pkcs8" }).toS
 const rsa = pem(generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey);
 const pq = pem(generateKeyPairSync("ml-dsa-65").privateKey);
 const p384 = pem(generateKeyPairSync("ec", { namedCurve: "P-384" }).privateKey);
+const p256 = pem(generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey);
 const keys = {
 	signing: { kid: "main", alg: "RS256", "private-key": rsa },
 	rings: {
@@ -26,18 +28,25 @@ const keys = {
 
 async function open(settings: object = {}, section: object = keys) {
 	const recorded = recordingLog();
+	const { module: revoked, place } = revokedInMemory(() => now);
 	const app = await assemble({
-		modules: composedModules,
+		modules: [...composedModules, revoked],
 		config: {
 			...composedConfig(),
 			keys: section,
-			tokens: { "subject-check": "none", revocation: "unsupported", ...settings },
+			tokens: { "subject-check": "none", revocation: "denylist", ...settings },
 		},
 		runtime: quietRuntime({ clock: { now: () => now }, log: recorded.log }),
 	});
 	const t = app.get(tokens);
 	return {
 		t,
+		place,
+		/** Starts and stops once. */
+		started: async () => {
+			await app.start();
+			await app.stop(1000);
+		},
 		warned: () =>
 			recorded.lines().filter(({ event }) => event === "tokens.access_token_also_accepted"),
 		issue: async () =>
@@ -85,7 +94,7 @@ describe("the algorithms of access tokens", () => {
 	});
 
 	it("take another until the time written, and nothing from then on, as revocation does too", async () => {
-		const { t } = await open({
+		const { t, place } = await open({
 			"access-token-alg": "ML-DSA-65",
 			"access-token-also-accepted": [{ alg: "RS256", "expires-at": until }],
 		});
@@ -94,10 +103,60 @@ describe("the algorithms of access tokens", () => {
 		now = Date.parse(until) - 1;
 		expect((await t.verifyAccess(old)).kind).toBe("valid");
 		expect(await t.issuedToOf(old)).toEqual({ kind: "issued", issuedTo: "app" });
-		expect(await t.verifyAccess(third)).toEqual(invalid);
+		const refusesAll = async (token: string) => {
+			expect(await t.verifyAccess(token)).toEqual(invalid);
+			expect(await t.issuedToOf(token)).toEqual({ kind: "invalid" });
+			expect(await t.revokeAccess(token)).toEqual({ kind: "invalid" });
+		};
+		await refusesAll(third);
 		now += 1;
-		expect(await t.verifyAccess(old)).toEqual(invalid);
-		expect(await t.issuedToOf(old)).toEqual({ kind: "invalid" });
+		await refusesAll(old);
+		expect(place.asked.filter(([what]) => what === "save")).toEqual([]);
+	});
+
+	it("take several at once, each until its own time, while the one named signs", async () => {
+		const { t, issue } = await open({
+			"access-token-alg": "ML-DSA-65",
+			"access-token-also-accepted": [
+				{ alg: "RS256", "expires-at": until },
+				{ alg: "ES384", "expires-at": "2026-01-01T01:20:00+01:00" },
+			],
+		});
+		const byMain = await (await open()).issue();
+		const byEs = await (await open({ "access-token-alg": "ES384" })).issue();
+		expect(algOf(await issue())).toBe("ML-DSA-65");
+		const kinds = async () => [
+			(await t.verifyAccess(byMain)).kind,
+			(await t.verifyAccess(byEs)).kind,
+		];
+		expect(await kinds()).toEqual(["valid", "valid"]);
+		now = Date.parse("2026-01-01T00:20:00Z");
+		expect(await kinds()).toEqual(["valid", "invalid"]);
+		now = Date.parse(until);
+		expect(await kinds()).toEqual(["invalid", "invalid"]);
+	});
+
+	it("leave out the default ring's past and next keys of another algorithm once one is named", async () => {
+		const spare = pem(generateKeyPairSync("ed25519").privateKey);
+		const section = {
+			...keys,
+			next: { kid: "n", alg: "EdDSA", "public-key": spare },
+			previous: [
+				{ kid: "p", alg: "ES256", "public-key": p256, "expires-at": "2027-01-01T00:00:00Z" },
+			],
+		};
+		const signedBy = async (kid: string, alg: string, key: string) =>
+			(await open({}, { signing: { kid, alg, "private-key": key } })).issue();
+		const tokensOfOthers = [
+			await signedBy("n", "EdDSA", spare),
+			await signedBy("p", "ES256", p256),
+		];
+		const unset = (await open({}, section)).t;
+		const named = (await open({ "access-token-alg": "RS256" }, section)).t;
+		for (const token of tokensOfOthers) {
+			expect((await unset.verifyAccess(token)).kind).toBe("valid");
+			expect(await named.verifyAccess(token)).toEqual(invalid);
+		}
 	});
 
 	it("warn at each start of another still taken, and no more once its time has come", async () => {
@@ -108,11 +167,14 @@ describe("the algorithms of access tokens", () => {
 				{ alg: "ES384", "expires-at": "2025-12-31T00:00:00Z" },
 			],
 		};
-		expect((await open(settings)).warned()).toMatchObject([
-			{ level: "warn", fields: { alg: "RS256", until } },
-		]);
+		const early = await open(settings);
+		expect(early.warned()).toEqual([]);
+		await early.started();
+		expect(early.warned()).toMatchObject([{ level: "warn", fields: { alg: "RS256", until } }]);
+		const late = await open(settings);
 		now = Date.parse(until);
-		expect((await open(settings)).warned()).toEqual([]);
+		await late.started();
+		expect(late.warned()).toEqual([]);
 	});
 
 	it("refuse boot where no current key signs with the one named, a next or past key of it or not", async () => {
