@@ -1,7 +1,7 @@
 import { type Clock, deepFreeze } from "@mod/kernel";
 import type { Outbound } from "@mod/outbound";
-import { isCanonicalJws } from "@mod/public-keys";
-import { compactVerify, decodeProtectedHeader } from "jose";
+import { isCanonicalJws, verifiedPayload } from "@mod/public-keys";
+import { decodeProtectedHeader } from "jose";
 import type {
 	Algorithm,
 	ExternalJwt,
@@ -96,14 +96,6 @@ function headerOf(jwt: string): Record<string, unknown> | undefined {
 	}
 }
 
-async function signedPayload(jwt: string, key: Candidate) {
-	try {
-		return (await compactVerify(jwt, key.key)).payload;
-	} catch {
-		return undefined;
-	}
-}
-
 /** One JSON object in UTF-8, or undefined. */
 function claimsOf(payload: Uint8Array): Claims | undefined {
 	try {
@@ -166,7 +158,7 @@ function verifierWith(choose: Choose, policy: Policy, clock: Clock): Verifier {
 			const key = await choose(alg, kid, policy.algorithms);
 			if (key === "unavailable") return { kind: "unavailable" };
 			if (typeof key === "string") return invalid(key);
-			const payload = await signedPayload(jwt, key);
+			const payload = await verifiedPayload(jwt, key.key, alg);
 			if (!payload) return invalid("signature");
 			const claims = claimsOf(payload);
 			if (!claims) return signedInvalid("malformed");
