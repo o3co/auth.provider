@@ -11,6 +11,7 @@ import {
 	verifiesUnder,
 	verifyAlgorithms,
 } from "../src/contract.ts";
+import { examples } from "./rfc9964.ts";
 
 const jwkOf = (key: KeyObject, extra: Record<string, unknown> = {}): Jwk => ({
 	...(key.export({ format: "jwk" }) as Jwk),
@@ -45,7 +46,7 @@ describe("reading public keys", () => {
 		const refused: Record<string, Jwk> = {
 			"a private key": jwkOf(ec.privateKey),
 			...Object.fromEntries(
-				["d", "p", "q", "dp", "dq", "qi", "k", "oth"].map((member) => [
+				["d", "p", "q", "dp", "dq", "qi", "k", "oth", "priv"].map((member) => [
 					`a member ${member}`,
 					jwkOf(rsa.publicKey, { [member]: "AAAA" }),
 				]),
@@ -55,6 +56,43 @@ describe("reading public keys", () => {
 			"a shared secret": { kty: "oct", k: "AAAA" },
 		};
 		for (const [name, jwk] of Object.entries(refused)) expect(publicJwk(jwk), name).toBeUndefined();
+	});
+
+	it("takes an AKP JWK under the one alg its pub is of, and no other", () => {
+		for (const { jwk } of examples) {
+			expect(publicJwk(jwk)?.key.type, jwk.alg).toBe("public");
+			const { alg: _alg, ...unnamed } = jwk;
+			const refused: Record<string, Jwk> = {
+				"no alg": unnamed,
+				"a private member": { ...jwk, priv: "A".repeat(43) },
+				"a pub cut": { ...jwk, pub: jwk.pub.slice(0, -4) },
+				"a pub not in its one form": { ...jwk, pub: `${jwk.pub}=` },
+				...Object.fromEntries(
+					["ML-DSA-44", "ML-DSA-65", "ML-DSA-87", "ES256", "ML-DSA-45", "constructor", 7]
+						.filter((alg) => alg !== jwk.alg)
+						.map((alg) => [`the alg ${alg}`, { ...jwk, alg }]),
+				),
+			};
+			for (const [name, given] of Object.entries(refused)) {
+				expect(publicJwk(given), `${jwk.alg}: ${name}`).toBeUndefined();
+			}
+		}
+	});
+
+	it("rebuilds an AKP JWK from kty, alg and pub, and none holding priv", () => {
+		for (const { jwk } of examples) {
+			const { kid: _kid, ...required } = jwk;
+			expect(publicMembers({ ...jwk, use: "sig" })).toEqual(required);
+			expect(publicMembers({ ...jwk, priv: "A".repeat(43) })).toBeUndefined();
+			expect(publicMembers({ kty: "AKP", pub: jwk.pub })).toBeUndefined();
+		}
+	});
+
+	it("lets no AKP key verify under an algorithm a caller can name yet", () => {
+		for (const { jwk } of examples) {
+			expect(verifiesUnder(jwk)).toBe(false);
+			expect(isVerifyAlgorithm(jwk.alg)).toBe(false);
+		}
 	});
 
 	it("takes a public PEM, and nothing else, a private PEM above all", () => {
