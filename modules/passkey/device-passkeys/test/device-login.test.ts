@@ -118,8 +118,7 @@ async function serve(
 		over: Partial<Asserted> = {},
 		request: Request = { client, binding },
 	) => (evidence[0] as PasskeyEvidence).judge(proof, { ...asserted, ...over }, request);
-	const warned = lines().map(({ event }) => event);
-	return { state, asked, held, warned, events: recorded.events, evidence, types, judge };
+	return { state, asked, held, lines: lines(), events: recorded.events, evidence, types, judge };
 }
 
 const loggedIn = (result: string, entry = phones) => ({
@@ -297,9 +296,15 @@ describe("the section", () => {
 			expect(await s.judge("a.b.c", elsewhere)).toEqual({ kind: "none" });
 			s.state.answer = { ...proved, hardware: false };
 			expect(await s.judge("a.b.c", unverified)).toEqual({ kind: "none" });
-			expect(s.warned).toEqual(["device-passkeys.user_verification_not_required"]);
+			expect(s.lines).toEqual([
+				{
+					level: "warn",
+					event: "device-passkeys.user_verification_not_required",
+					fields: { reason: "hwk is added to a login whose passkey did not verify its user" },
+				},
+			]);
 		}
-		expect((await serve()).warned).toEqual([]);
+		expect((await serve()).lines).toEqual([]);
 	});
 
 	it("refuses boot with every reason at once: each issuer whose signers cannot prove, by its place alone, no binding that proves a key, and two that tell who holds a second factor", async () => {
@@ -317,7 +322,7 @@ describe("the section", () => {
 			},
 			{
 				where: "device-passkeys.second-factors",
-				reason: "more than one module tells who holds a second factor: one, two",
+				reason: "more than one reading tells who holds a second factor, by: one, two",
 			},
 		]);
 	});
@@ -338,26 +343,32 @@ describe("the section", () => {
 		]);
 	});
 
-	it.each<[string, Record<string, unknown>, readonly string[], RegExp]>([
-		["no module tells who holds one, the bridge to compose named", {}, [], /device-passkeys-mfa/],
-		["none does, with gated written", { "second-factors": "gated" }, [], /device-passkeys-mfa/],
-		["two tell, naming both", {}, ["one", "two"], /one, two/],
-		[
-			"one tells though the section says none are kept",
-			{ "second-factors": "none" },
-			["one"],
-			/one/,
-		],
+	const unread =
+		"no reading tells who holds a second factor: compose device-passkeys-mfa beside mfa, or write none where the app keeps no second factors";
+	const twice = "more than one reading tells who holds a second factor, by: mfa, other";
+	const contrary =
+		"the section says the app keeps no second factors, yet a contributed reading tells who holds one, by: mfa";
+	it.each<[string, Record<string, unknown>, readonly string[], string]>([
+		["no reading tells who holds one", {}, [], unread],
+		["none does, with gated written", { "second-factors": "gated" }, [], unread],
+		["two do", {}, ["mfa", "other"], twice],
+		["one does though the section says none", { "second-factors": "none" }, ["mfa"], contrary],
 	])("refuses boot on second factors where %s", async (_, section, readings, reason) => {
 		expect(await refusalsOf(serve(section, { readings }))).toEqual([
-			{ where: "device-passkeys.second-factors", reason: expect.stringMatching(reason) },
+			{ where: "device-passkeys.second-factors", reason },
 		]);
 	});
 
 	it("takes a section that says no second factors are kept, and warns at every start", async () => {
 		for (let start = 0; start < 2; start++) {
 			const s = await serve({ "second-factors": "none" }, { readings: [] });
-			expect(s.warned).toEqual(["device-passkeys.second_factors_unread"]);
+			expect(s.lines).toEqual([
+				{
+					level: "warn",
+					event: "device-passkeys.second_factors_unread",
+					fields: { reason: "nothing composed tells whether a subject holds a second factor" },
+				},
+			]);
 		}
 	});
 

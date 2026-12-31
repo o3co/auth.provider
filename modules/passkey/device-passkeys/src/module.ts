@@ -31,7 +31,7 @@ export default defineModule(
 			}
 			if (stated === "none") {
 				c.log.warn("device-passkeys.second_factors_unread", {
-					reason: "every subject is taken as holding no second factor",
+					reason: "nothing composed tells whether a subject holds a second factor",
 				});
 			}
 			return judged.evidence;

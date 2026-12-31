@@ -192,7 +192,7 @@ Secrets kept in stores (sealed transactions, secret hashes) are in each module's
 | `device-grant.attempts-window` | `@mod/device-grant` | `"5m"` | shortened: the guesses `attempts` allows come back sooner |
 | `device-grant.code-lifetime` | `@mod/device-grant` | `"10m"` | past the default ten minutes, up to an hour: a user code can be guessed and a device code used that long |
 | `device-passkeys.hwk-requires-user-verification` | `@mod/device-passkeys` | `true` | `false`: a login says `hwk` though its passkey did not verify the user, so whoever holds the unlocked device passes; warned at every start |
-| `device-passkeys.second-factors` | `@mod/device-passkeys` | `"gated"` | `none`: nothing tells whether a subject holds a second factor, so in an app that keeps them every subject is taken as holding none; warned at every start |
+| `device-passkeys.second-factors` | `@mod/device-passkeys` | `"gated"` | `none`: said of an app that keeps second factors, nothing tells `device-passkeys` that a subject holds one; warned at every start |
 | `dpop.nonce.required` | `@mod/dpop` | `"as"` | `never`: no nonce is asked, so a proof made ahead is taken within its window |
 | `exchange-id-tokens.max-age` | `@mod/exchange-id-tokens` | `"10m"` | past the default ten minutes, up to an hour: an older id_token is taken for an exchange |
 | `external-jwt.key-set-max-age` | `@mod/external-jwt` | `"1d"` | past the default day, up to 30: a key set is still used that long after its fetch while no new one can be had, a key removed upstream among it |
