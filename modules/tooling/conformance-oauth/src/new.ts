@@ -186,6 +186,9 @@ function setUp(part: OauthPart, scene: AreaScene): NewPart {
 											...(i.linked.selfIssuedPrefix
 												? { "self-issued-prefix": i.linked.selfIssuedPrefix }
 												: {}),
+											...(i.linked.senderProvesSignerKey
+												? { "sender-proves-signer-key": true }
+												: {}),
 										}
 									: {
 											issuer: i.issuer,

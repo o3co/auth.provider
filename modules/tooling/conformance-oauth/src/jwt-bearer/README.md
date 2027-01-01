@@ -3,7 +3,7 @@
 Internal module of `conformance-oauth`: the scenes of the jwt-bearer grant.
 
 ## Responsibilities
-- Owns the conformance scenes of the jwt-bearer grant: issuers whose keys are written, linked issuers whose signers' keys a ledger answers (self-issued signers among them), an issuer whose assertions are used up in a ledger shared with another service, each issuer's own policy (an issuer two organisations share held to its conditions, a ceiling, a PS256 key), a request naming no client taken by its issuer's client, and the grant's absence.
+- Owns the conformance scenes of the jwt-bearer grant: issuers whose keys are written, linked issuers whose signers' keys a ledger answers (self-issued signers among them, and one taking assertions only from their signer), an issuer whose assertions are used up in a ledger shared with another service, each issuer's own policy (an issuer two organisations share held to its conditions, a ceiling, a PS256 key), a request naming no client taken by its issuer's client, and the grant's absence.
 - Owns the scenes of an issuer taking ID-JAGs: its client, scope, resources and key, DPoP proofs checked by the endpoint first, and what else answers alike with it or none.
 
 ## Not here
