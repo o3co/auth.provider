@@ -28,9 +28,12 @@ const askerOf = (requester: Requester) => ({
 /** Assertions by the passkeys webauthn keeps, each found by the credential it names. */
 export function passkeysOver(p: PasskeyParts): Passkeys {
 	return {
-		challenge: async (requester) => {
+		challenge: async (requester, asked) => {
 			const asker = askerOf(requester);
-			const { options, challenge } = p.ceremonies.request([], p.verification);
+			const { options, challenge } = p.ceremonies.request(
+				[],
+				asked?.userVerification ?? p.verification,
+			);
 			await p.challenges.open(challenge, { kind: "assertion", ...asker });
 			return { options };
 		},
