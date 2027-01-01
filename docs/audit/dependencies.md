@@ -213,6 +213,7 @@ flowchart LR
 | Package | Kind | Depends on |
 |---|---|---|
 | `@mod/device-passkeys` | feature | `@mod/audit`, `@mod/jwt-bearer`, `@mod/kernel`, `@mod/passkeys`, `@mod/sender-binding`, `@mod/webauthn-login` |
+| `@mod/device-passkeys-mfa` | feature | `@mod/device-passkeys`, `@mod/kernel`, `@mod/mfa`, `@mod/mfa-reading` |
 | `@mod/login-passkey` | feature | `@mod/audit`, `@mod/cookies`, `@mod/csrf`, `@mod/http`, `@mod/kernel`, `@mod/login-attributes`, `@mod/login-gates`, `@mod/mfa-extensions`, `@mod/passkeys`, `@mod/rate-limit`, `@mod/request-source`, `@mod/session`, `@mod/subject-revocation`, `@mod/users`, `@mod/webauthn` |
 | `@mod/mfa-reset-passkeys` | feature | `@mod/kernel`, `@mod/mfa-reset`, `@mod/passkey-reset` |
 | `@mod/mfa-webauthn` | feature | `@mod/kernel`, `@mod/mfa`, `@mod/mfa-extensions`, `@mod/subject-attributes`, `@mod/users`, `@mod/webauthn` |
