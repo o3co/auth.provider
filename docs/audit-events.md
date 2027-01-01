@@ -43,6 +43,9 @@ Every event carries its kind and the time `kernel`'s clock gives it, and a subje
 | `device_passkey.registered` | `entry`, `device`, `first`, `source` | a passkey is registered from a device-ID sign-in, for the event's subject: `entry` is the issuer of the device's key, `device` a digest naming the device; `first` is `true` where the subject held no other passkey when this one was sent in, so of two sent in at once both may say so |
 | `device_passkey.registration.refused` | `reason`, `source` | a registration from a device is refused, for the event's subject where the proof told one: `reason` is `malformed`, `untrusted_device` or `another_use` (the device proof), `second_factor_held`, `passkey_refused` (the assertion or the new passkey), `another_subject` or `user_not_verified` (the assertion), `revoked`, `conflict` or `full` |
 | `device_passkey.registration.unsure` | `entry`, `device`, `source` | a registration from a device fails after its passkey was written and admitted: it may be usable, by the event's subject, and the answer did not say so |
+| `device_passkey.removal.refused` | `reason`, `source` | a removal from a device is refused, for the event's subject where the proof told one: `reason` is `malformed`, `untrusted_device` or `another_use` (the device proof), `second_factor_held`, `passkey_refused` (the assertion, or a passkey ended meanwhile), `another_subject` or `user_not_verified` (the assertion), or `revoked` |
+| `device_passkey.removal.unsure` | `entry`, `device`, `source` | a removal from a device fails as the passkey is ended: it may be ended, and the answer did not say so |
+| `device_passkey.removed` | `entry`, `device`, `source` | a passkey of the event's subject is ended, asserted beside a device's proof: `entry` is the issuer of the device's key, `device` a digest naming the device |
 
 ## @mod/federation
 

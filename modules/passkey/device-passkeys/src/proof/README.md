@@ -14,7 +14,7 @@ Internal module of `device-passkeys`: the device proof, a JWT a device key signs
 - `Device`: the issuer (`entry`), and `digest`, the SHA-256 in base64url of `JSON.stringify([entry, signer])`.
 
 ## Invariants
-- The wire: header `typ` `device-passkey+jwt`; claims `iss`, `sub`, `aud`, `iat` and `exp` as `jwt-bearer` holds a proof to them, `purpose` (`login`, `registration-options` or `registration`), `challenge` (the WebAuthn challenge beside it, as its options gave it; absent beside none) and `client_id`, read only where the use is a client's. `jti` is not read.
+- The wire: header `typ` `device-passkey+jwt`; claims `iss`, `sub`, `aud`, `iat` and `exp` as `jwt-bearer` holds a proof to them, `purpose` (`login`, `registration-options`, `registration` or `removal`), `challenge` (the WebAuthn challenge beside it, as its options gave it; absent beside none) and `client_id`, read only where the use is a client's. `jti` is not read.
 - A proof that is no string, or longer than 8192 characters, is `malformed`; one `jwt-bearer` refuses is `untrusted_device`, its reason not told; one that names another purpose, challenge or client is `another_use`.
 - It lives at most `proof-lifetime`, or its issuer's own limit where shorter.
 - It is used up nowhere: naming a challenge taken once is what makes it good once.

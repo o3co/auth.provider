@@ -22,4 +22,16 @@ export default auditEvents({
 		attributes: ["reason", "source"],
 		when: "a registration from a device is refused, for the event's subject where the proof told one: `reason` is `malformed`, `untrusted_device` or `another_use` (the device proof), `second_factor_held`, `passkey_refused` (the assertion or the new passkey), `another_subject` or `user_not_verified` (the assertion), `revoked`, `conflict` or `full`",
 	},
+	"device_passkey.removed": {
+		attributes: ["entry", "device", "source"],
+		when: "a passkey of the event's subject is ended, asserted beside a device's proof: `entry` is the issuer of the device's key, `device` a digest naming the device",
+	},
+	"device_passkey.removal.unsure": {
+		attributes: ["entry", "device", "source"],
+		when: "a removal from a device fails as the passkey is ended: it may be ended, and the answer did not say so",
+	},
+	"device_passkey.removal.refused": {
+		attributes: ["reason", "source"],
+		when: "a removal from a device is refused, for the event's subject where the proof told one: `reason` is `malformed`, `untrusted_device` or `another_use` (the device proof), `second_factor_held`, `passkey_refused` (the assertion, or a passkey ended meanwhile), `another_subject` or `user_not_verified` (the assertion), or `revoked`",
+	},
 });
