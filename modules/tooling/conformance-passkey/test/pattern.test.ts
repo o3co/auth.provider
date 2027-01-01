@@ -19,4 +19,10 @@ describe("the passkey part on a pattern's app", () => {
 		}
 		expect(configOf(["@mod/passkey-registration"])).not.toHaveProperty("mfa-binding-proof");
 	});
+
+	it("is left out where a scene asks a device's key and the app takes none", () => {
+		const device = { ...part, device: { issuer: "https://phones.example" } };
+		expect(onPattern(device, { parts: {} }, ["@mod/passkeys"])).toHaveProperty("leaveOut");
+		expect(onPattern(device, { parts: {} }, ["@mod/device-passkeys"])).toHaveProperty("config");
+	});
 });
