@@ -16,18 +16,18 @@
 - `deviceProofType`: the proof's `typ`, `device-passkey+jwt`, declared at `jwt-bearer`'s `signerProofTypes`, so no proof is taken as an assertion.
 - Extension point `secondFactorHolding` (`SecondFactorHolding`: `declaredBy`, `held`): whether a subject holds a second factor that counts, told by one reading (`device-passkeys-mfa`'s, beside `mfa`). The registration routes ask it; no login does.
 - Routes `POST /oauth/device-passkeys/registration/options` and `/verify` (`registration`).
-- Audit events `device_passkey.login`, `device_passkey.login.refused`, `device_passkey.registered` and `device_passkey.registration.refused` (declared in `./audit-events`).
+- Audit events `device_passkey.login`, `device_passkey.login.refused`, `device_passkey.registered`, `device_passkey.registration.unsure` and `device_passkey.registration.refused` (declared in `./audit-events`).
 - Operator section: `issuers` (required: the entries of `jwt-bearer.issuers` whose signers are devices, each linked, its keys contributed); `proof-lifetime` (`10s` to `5m`, default `60s`); `hwk-requires-user-verification` (default true); `second-factors` (`gated`, the default, or `none`); `requests` (1–100000, default 30) in `window` (`1s` to `1d`, default `1m`), over the registration routes.
 
 ## Invariants
 - `hwk` here says that one request held a proof by a key the ledger says is in hardware, and an assertion by a passkey registered on that device, whose authenticator said it verified the user. It says nothing of how the passkey itself is kept, nor that the two were in one place: an assertion carried from another device while the device's key signs is device-bound too.
 - A login with no `device_proof` is as if this module were not composed; one with a proof that does not hold is refused, never taken without it.
-- A proof is for the client it names, whatever `client` its issuer's entry has at `jwt-bearer`.
+- A login's proof is for the client it names, whatever `client` its issuer's entry has at `jwt-bearer`.
 - A device is one signer of one issuer, named by the digest `proof` makes. Another module's registrations, and a device's under another issuer, are never its own.
 - With `hwk-requires-user-verification = false`, a passkey used without user verification counts too, and every start warns `device-passkeys.user_verification_not_required`.
 - Boot is refused, with every reason at once, on each issuer whose signers cannot prove, where no binding composed proves a key (`dpop` does), and where `second-factors` and `secondFactorHolding` do not agree: `gated` needs exactly one reading there, `none` takes none.
 - `second-factors = none` is the operator's word that the app keeps no second factors, and every start warns `device-passkeys.second_factors_unread`: said of an app that keeps them, a subject holding one registers passkeys by a device's key.
-- A device's key alone lets a subject's first passkey in, and that passkey counts as any other: at a browser login it is a second factor where the operator takes passkeys as one (`login-passkey`).
+- A device's key alone lets a subject's first passkey in, and that passkey counts as any other: at a browser login it is a second factor where the operator takes passkeys as one and its user was verified (`login-passkey`).
 - Holds no state of its own, so it is safe on many instances.
 
 ## Deployment

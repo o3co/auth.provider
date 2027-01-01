@@ -30,8 +30,8 @@ Routes that take other sites' requests, by their reason:
 | POST | `/ledger/subject-revocations` | `@mod/subject-revocation-http` | A server's call proved by its own credential; it reads no cookie. |
 | GET | `/oauth/authorize` | `@mod/authorize` | An authorization request arrives as a navigation from the client's site by design; it only starts what the user's own login and consent complete. |
 | POST | `/oauth/authorize` | `@mod/authorize` | An authorization request arrives as a navigation from the client's site by design; it only starts what the user's own login and consent complete. |
-| POST | `/oauth/device-passkeys/registration/options` | `@mod/device-passkeys` | It reads no cookie: a proof the device's own key signs is all that lets it through. |
-| POST | `/oauth/device-passkeys/registration/verify` | `@mod/device-passkeys` | It reads no cookie: a proof the device's own key signs is all that lets it through. |
+| POST | `/oauth/device-passkeys/registration/options` | `@mod/device-passkeys` | It reads no cookie: each request holds a proof the device's own key signs for it, which another site has none of. |
+| POST | `/oauth/device-passkeys/registration/verify` | `@mod/device-passkeys` | It reads no cookie: each request holds a proof the device's own key signs for it, which another site has none of. |
 | POST | `/oauth/device_authorization` | `@mod/device-grant` | A device's client calls it with its own client authentication and reads no cookie. |
 | POST | `/oauth/federation-grants` | `@mod/federation-grants` | A confidential client's own call, authenticated as that client; it reads no cookie. |
 | POST | `/oauth/federation-grants/*` | `@mod/federation-grants` | A confidential client's own call, authenticated as that client; it reads no cookie. |

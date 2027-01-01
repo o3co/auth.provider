@@ -57,6 +57,8 @@ const secondFactorHeld: Refusal = {
 const invalid = (description: string): HttpResponse =>
 	jsonAnswer(400, { error: "invalid_request", error_description: description });
 
+const unreadable = "unreadable client data";
+
 const isObject = (value: unknown): value is Json =>
 	typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -70,8 +72,14 @@ export function registrationRoutes(p: RegistrationParts): {
 		const source = determinedSource(request);
 		return source === undefined ? {} : { source };
 	};
-	const refused = (request: HttpRequest, { status, error, reason }: Refusal): HttpResponse => {
+	/** Records the refusal, of the subject where the proof told one, and answers it. */
+	const refused = (
+		request: HttpRequest,
+		{ status, error, reason }: Refusal,
+		subject?: string,
+	): HttpResponse => {
 		record("device_passkey.registration.refused", {
+			...(subject === undefined ? {} : { subject }),
 			attributes: { reason, ...sourced(request) },
 		});
 		return jsonAnswer(status, { error });
@@ -100,7 +108,7 @@ export function registrationRoutes(p: RegistrationParts): {
 			uses: [use(requestsPerSource, { name: "device-passkeys", window: p.window })],
 			takes: ["json"],
 			crossSite:
-				"It reads no cookie: a proof the device's own key signs is all that lets it through.",
+				"It reads no cookie: each request holds a proof the device's own key signs for it, which another site has none of.",
 			handle: (request: HttpRequest) => handle(request, request.json ?? {}),
 		}) satisfies Route;
 
@@ -110,18 +118,22 @@ export function registrationRoutes(p: RegistrationParts): {
 		if (assertion !== undefined && !isObject(assertion)) {
 			return invalid("assertion must be an object");
 		}
+		const challenge = assertion && challengeOf(assertion);
+		if (assertion && challenge === undefined) return invalid(unreadable);
 		const proved = await p.prove(proof, {
 			purpose: "registration-options",
-			challenge: assertion && challengeOf(assertion),
+			challenge,
 		});
 		if (proved.kind === "refused") return refused(request, unproved(proved.reason));
 		const { subject, device } = proved;
-		if (await holdsSecondFactor(subject)) return refused(request, secondFactorHeld);
+		if (await holdsSecondFactor(subject)) return refused(request, secondFactorHeld, subject);
 		if (assertion) {
 			const reason = await unasserted(assertion, proved);
-			if (reason !== undefined) return refused(request, unproved(reason));
+			if (reason !== undefined) return refused(request, unproved(reason), subject);
 		} else if (await p.holding.held(subject)) {
-			const asked = await p.passkeys.challenge(registrarOf(device));
+			const asked = await p.passkeys.challenge(registrarOf(device), {
+				userVerification: "required",
+			});
 			return jsonAnswer(200, { kind: "assertion", options: asked.options });
 		}
 		const made = await p.registrations.creation(subject, registrarOf(device));
@@ -136,36 +148,43 @@ export function registrationRoutes(p: RegistrationParts): {
 			return invalid("invalid nickname");
 		}
 		const challenge = challengeOf(response);
-		if (challenge === undefined) return invalid("unreadable client data");
+		if (challenge === undefined) return invalid(unreadable);
 		const proved = await p.prove(proof, { purpose: "registration", challenge });
 		if (proved.kind === "refused") return refused(request, unproved(proved.reason));
 		const { subject, device } = proved;
+		const registrar = registrarOf(device);
+		const named = { entry: device.entry, device: device.digest, ...sourced(request) };
 		const first = !(await p.holding.held(subject));
-		// Asked before the write and again after it: a factor bound meanwhile, or a revocation, leaves nothing usable.
+		// Asked before the write and again after it: a factor or a revocation seen by either leaves nothing usable.
 		let factorHeld = false;
+		let admissions = 0;
 		const admitted = async (challengedAt: number) => {
 			factorHeld = await holdsSecondFactor(subject);
-			return !factorHeld && (await p.revocation.check(subject, challengedAt)) === "valid";
+			if (factorHeld || (await p.revocation.check(subject, challengedAt)) !== "valid") return false;
+			admissions += 1;
+			return true;
 		};
-		const kept = await p.registrations.register(
-			subject,
-			response,
-			nickname,
-			admitted,
-			registrarOf(device),
-		);
+		const kept = await p.registrations
+			.register(subject, response, nickname, admitted, registrar)
+			.catch((error) => {
+				// Admitted both times, the passkey may be usable, though what follows its write failed.
+				if (admissions === 2) {
+					record("device_passkey.registration.unsure", { subject, attributes: named });
+				}
+				throw error;
+			});
 		if (kept.kind === "refused") {
 			const { reason } = kept;
-			if (factorHeld) return refused(request, secondFactorHeld);
+			if (factorHeld) return refused(request, secondFactorHeld, subject);
 			if (reason === "conflict" || reason === "full") {
-				return refused(request, { status: 409, error: reason, reason });
+				return refused(request, { status: 409, error: reason, reason }, subject);
 			}
-			return refused(request, unproved(reason === "revoked" ? reason : "passkey_refused"));
+			const why = reason === "revoked" ? reason : "passkey_refused";
+			return refused(request, unproved(why), subject);
 		}
-		const { entry, digest } = device;
 		record("device_passkey.registered", {
 			subject,
-			attributes: { entry, device: digest, first: String(first), ...sourced(request) },
+			attributes: { ...named, first: String(first) },
 		});
 		const { id, transports, backedUp } = kept.credential;
 		return jsonAnswer(200, { credentialId: id, ...(transports ? { transports } : {}), backedUp });

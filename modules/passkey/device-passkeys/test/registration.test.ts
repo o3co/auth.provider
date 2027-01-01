@@ -7,7 +7,7 @@ import httpServer from "@mod/http-server/module";
 import { type SignerProofs, signerProofs } from "@mod/jwt-bearer";
 import { assemble, defineModule, kernelConfig, Unavailable } from "@mod/kernel";
 import { quietRuntime } from "@mod/kernel/testing";
-import { passkeys, registrations } from "@mod/passkeys";
+import { passkeys, passkeyWitnessing, registrations } from "@mod/passkeys";
 import passkeysModule from "@mod/passkeys/module";
 import { passkeysConfig } from "@mod/passkeys/testing";
 import { rateLimitStandIn } from "@mod/rate-limit/testing";
@@ -47,7 +47,10 @@ type Answer = { status: number; headers: Headers; body: Record<string, unknown> 
 
 async function serve(
 	section: Record<string, unknown> = {},
-	{ keepsFactors = true, max = 10 } = {},
+	{
+		keepsFactors = true,
+		passkeys: kept = {},
+	}: { keepsFactors?: boolean; passkeys?: Parameters<typeof passkeysConfig>[0] } = {},
 ) {
 	let now = 1_800_000_000_000;
 	const store = simulatedStore();
@@ -56,9 +59,10 @@ async function serve(
 	const state = {
 		trusted: true,
 		down: undefined as "devices" | "factors" | undefined,
-		/** Whether the subject holds a second factor, by how often it was asked before. */
-		factor: (_asked: number) => false,
-		factorsAsked: 0,
+		/** Whether the subject holds a second factor. */
+		factor: false,
+		/** Whether the passkey witness's mark cannot be set for a registration. */
+		unmarked: false,
 	};
 	const standIns = defineModule({ name: "stand-ins", replicaSafe: false, takes: [] }, (m) => [
 		m.provide(signerProofs).by(() => ({
@@ -73,13 +77,20 @@ async function serve(
 		m
 			.provide(senderBinding)
 			.by(() => ({ provesKeys: () => true }) as Partial<SenderBindings> as SenderBindings),
+		m.contribute(passkeyWitnessing).by(() => ({
+			settle: async (_subject, at, holds) => {
+				if (state.unmarked && at === "registration") throw new Unavailable("passkey-witness");
+				return holds();
+			},
+			emptied: async () => {},
+		})),
 		...(keepsFactors
 			? [
 					m.contribute(secondFactorHolding).by(() => ({
 						declaredBy: "stand-ins",
 						held: async () => {
 							if (state.down === "factors") throw new Unavailable("mfa");
-							return state.factor(state.factorsAsked++);
+							return state.factor;
 						},
 					})),
 				]
@@ -103,7 +114,7 @@ async function serve(
 			...kernelConfig(),
 			...httpConfig({ "public-origin": testOrigin, "trusted-proxies": ["127.0.0.1"] }),
 			...webauthnConfig(),
-			...passkeysConfig({ "max-credentials": max }),
+			...passkeysConfig(kept),
 			"device-passkeys": { issuers: [phones], ...section },
 		},
 		runtime: quietRuntime({ clock: { now: () => now } }),
@@ -111,13 +122,17 @@ async function serve(
 	await app.start();
 	stop = () => app.stop(1000);
 	const base = `http://127.0.0.1:${app.get(listening).port()}/oauth/device-passkeys/registration`;
-	const send = async (path: "options" | "verify", body: unknown): Promise<Answer> => {
+	const send = async (
+		path: "options" | "verify",
+		body: unknown,
+		source = "198.51.100.1",
+	): Promise<Answer> => {
 		const res = await fetch(`${base}/${path}`, {
 			method: "POST",
 			headers: {
 				"content-type": "application/json",
 				"x-forwarded-proto": "https",
-				"x-forwarded-for": "198.51.100.1",
+				"x-forwarded-for": source,
 			},
 			body: JSON.stringify(body),
 		});
@@ -175,12 +190,18 @@ async function asserted(s: Served, by: ReturnType<typeof softwareAuthenticator>,
 	return { assertion: by.get(given, page), challenge: given.challenge };
 }
 
+/** What was answered, whole: a refusal tells no more than its word. */
+const answered = ({ status, body }: Answer) => ({ status, body });
 const unproved = { status: 401, body: { error: "invalid_device_proof" } };
 const refusals = (s: Served) =>
 	s.events
 		.filter(({ kind }) => kind === "device_passkey.registration.refused")
-		.map(({ attributes }) => attributes);
-const refusedFor = (reason: string) => ({ reason, source: "198.51.100.1" });
+		.map(({ subject, attributes }) => ({ subject, attributes }));
+/** A refusal as recorded: of the subject once the proof told one. */
+const refusedFor = (reason: string, subject?: string) => ({
+	subject,
+	attributes: { reason, source: "198.51.100.1" },
+});
 
 describe("a first passkey from a device", () => {
 	it("is registered on the device's proof alone, kept as registered on that device", async () => {
@@ -242,13 +263,14 @@ describe("a later passkey from a device", () => {
 
 	it("is refused where the assertion is spent, or its challenge was made for another device", async () => {
 		const s = await serve();
-		const holder = await registered(s);
+		// Of no count, so that the challenge alone tells an assertion sent again.
+		const holder = await registered(s, softwareAuthenticator({ countless: true }));
 		const { assertion, challenge } = await asserted(s, holder);
-		expect(await s.options(assertion, challenge, "phone-2")).toMatchObject(unproved);
+		expect(answered(await s.options(assertion, challenge, "phone-2"))).toEqual(unproved);
 		const again = await asserted(s, holder);
 		expect((await s.options(again.assertion, again.challenge)).status).toBe(200);
-		expect(await s.options(again.assertion, again.challenge)).toMatchObject(unproved);
-		expect(refusals(s)).toEqual(Array(2).fill(refusedFor("passkey_refused")));
+		expect(answered(await s.options(again.assertion, again.challenge))).toEqual(unproved);
+		expect(refusals(s)).toEqual(Array(2).fill(refusedFor("passkey_refused", "alice")));
 	});
 
 	it("is refused where the passkey asserted is another subject's", async () => {
@@ -258,18 +280,33 @@ describe("a later passkey from a device", () => {
 		const first = await s.options(undefined, undefined, "phone-b", "bob");
 		await s.verify(first, bobs, { signer: "phone-b", subject: "bob" });
 		const { assertion, challenge } = await asserted(s, bobs);
-		expect(await s.options(assertion, challenge)).toMatchObject(unproved);
-		expect(refusals(s)).toEqual([refusedFor("another_subject")]);
+		expect(answered(await s.options(assertion, challenge))).toEqual(unproved);
+		expect(refusals(s)).toEqual([refusedFor("another_subject", "alice")]);
 	});
 
-	it("is refused where the passkey did not verify its user", async () => {
+	it.each(["discouraged", "preferred"] as const)(
+		"asks for user verification where passkeys' section says %s, and is refused without it",
+		async (verification) => {
+			const s = await serve({}, { passkeys: { "user-verification": verification } });
+			const holder = await registered(s);
+			const { body } = await s.options();
+			const given = body.options as RequestOptions;
+			expect(given.userVerification).toBe("required");
+			// As an authenticator whose browser did not hold it to the options answers.
+			const unverified = holder.get({ ...given, userVerification: "discouraged" }, page);
+			expect(answered(await s.options(unverified, given.challenge))).toEqual(unproved);
+			expect(refusals(s)).toEqual([refusedFor("user_not_verified", "alice")]);
+			const { assertion, challenge } = await asserted(s, holder);
+			expect((await s.options(assertion, challenge)).status).toBe(200);
+		},
+	);
+
+	it("is registered by options asked while none was held, whatever was registered meanwhile", async () => {
 		const s = await serve();
-		const { assertion, challenge } = await asserted(
-			s,
-			await registered(s, softwareAuthenticator({ userVerified: false })),
-		);
-		expect(await s.options(assertion, challenge)).toMatchObject(unproved);
-		expect(refusals(s)).toEqual([refusedFor("user_not_verified")]);
+		const [one, other] = [await s.options(), await s.options()];
+		expect((await s.verify(one)).status).toBe(200);
+		expect((await s.verify(other)).status).toBe(200);
+		expect(s.events.map(({ attributes }) => attributes?.first)).toEqual(["true", "false"]);
 	});
 
 	it("is refused where the subject was revoked since the passkey was asked for", async () => {
@@ -277,8 +314,8 @@ describe("a later passkey from a device", () => {
 		const { assertion, challenge } = await asserted(s, await registered(s));
 		s.advance(1000);
 		await s.revoke();
-		expect(await s.options(assertion, challenge)).toMatchObject(unproved);
-		expect(refusals(s)).toEqual([refusedFor("revoked")]);
+		expect(answered(await s.options(assertion, challenge))).toEqual(unproved);
+		expect(refusals(s)).toEqual([refusedFor("revoked", "alice")]);
 	});
 });
 
@@ -290,15 +327,15 @@ describe("a device proof at the registration routes", () => {
 		["a challenge where no assertion is sent", { purpose: "registration-options", challenge }],
 	])("is refused at options where it names %s", async (_, claims) => {
 		const s = await serve();
-		expect(await s.send("options", { device_proof: signed(claims) })).toMatchObject(unproved);
+		expect(answered(await s.send("options", { device_proof: signed(claims) }))).toEqual(unproved);
 		expect(refusals(s)).toEqual([refusedFor("another_use")]);
 	});
 
 	it("is refused at options where it names not the challenge its assertion answers", async () => {
 		const s = await serve();
 		const { assertion } = await asserted(s, await registered(s));
-		expect(await s.options(assertion)).toMatchObject(unproved);
-		expect(await s.options(assertion, challenge)).toMatchObject(unproved);
+		expect(answered(await s.options(assertion))).toEqual(unproved);
+		expect(answered(await s.options(assertion, challenge))).toEqual(unproved);
 		expect(refusals(s)).toEqual(Array(2).fill(refusedFor("another_use")));
 	});
 
@@ -309,7 +346,7 @@ describe("a device proof at the registration routes", () => {
 	])("is refused at verify where it names %s, and nothing is kept", async (_, claims) => {
 		const s = await serve();
 		const answer = await s.verify(await s.options(), softwareAuthenticator(), { claims });
-		expect(answer).toMatchObject(unproved);
+		expect(answered(answer)).toEqual(unproved);
 		expect(refusals(s)).toEqual([refusedFor("another_use")]);
 		expect(await s.listed()).toEqual([]);
 	});
@@ -317,10 +354,13 @@ describe("a device proof at the registration routes", () => {
 	it("is refused where its device is not trusted, or is not the one the options were made for", async () => {
 		const s = await serve();
 		const other = await s.verify(await s.options(), softwareAuthenticator(), { signer: "phone-2" });
-		expect(other).toMatchObject(unproved);
+		expect(answered(other)).toEqual(unproved);
 		s.state.trusted = false;
-		expect(await s.options()).toMatchObject(unproved);
-		expect(refusals(s)).toEqual([refusedFor("passkey_refused"), refusedFor("untrusted_device")]);
+		expect(answered(await s.options())).toEqual(unproved);
+		expect(refusals(s)).toEqual([
+			refusedFor("passkey_refused", "alice"),
+			refusedFor("untrusted_device"),
+		]);
 		expect(await s.listed()).toEqual([]);
 	});
 });
@@ -330,19 +370,23 @@ describe("a subject that holds a second factor", () => {
 
 	it("is given no options, and its passkey is not asked for", async () => {
 		const s = await serve();
-		s.state.factor = () => true;
-		expect(await s.options()).toMatchObject(notAllowed);
-		expect(refusals(s)).toEqual([refusedFor("second_factor_held")]);
+		const holder = await registered(s);
+		const { assertion, challenge } = await asserted(s, holder);
+		s.state.factor = true;
+		expect(answered(await s.options())).toEqual(notAllowed);
+		expect(answered(await s.options(assertion, challenge))).toEqual(notAllowed);
+		expect(refusals(s)).toEqual(Array(2).fill(refusedFor("second_factor_held", "alice")));
+		// The refusal took no challenge: the same assertion is good once the factor is gone.
+		s.state.factor = false;
+		expect((await s.options(assertion, challenge)).status).toBe(200);
 	});
 
-	it.each([
-		["before the passkey is written", 1],
-		["as the passkey is written", 2],
-	])("registers none where the factor was bound %s", async (_, after) => {
+	it("registers none where the factor was bound since the options", async () => {
 		const s = await serve();
-		s.state.factor = (n) => n >= after;
-		expect(await s.verify(await s.options())).toMatchObject(notAllowed);
-		expect(refusals(s)).toEqual([refusedFor("second_factor_held")]);
+		const options = await s.options();
+		s.state.factor = true;
+		expect(answered(await s.verify(options))).toEqual(notAllowed);
+		expect(refusals(s)).toEqual([refusedFor("second_factor_held", "alice")]);
 		expect(await s.listed()).toEqual([]);
 	});
 
@@ -353,19 +397,81 @@ describe("a subject that holds a second factor", () => {
 	});
 });
 
+describe("what lands as the passkey is written", () => {
+	/** Runs `landing` as `passkeys` writes the record, after its first ask, and answers whether it ran. */
+	const during = (s: Served, landing: () => Promise<void> | void) => {
+		let landed = false;
+		const once = async () => {
+			if (landed) return;
+			landed = true;
+			await landing();
+		};
+		s.store.beforeNext("putIfAbsent", "webauthn-store.credentials", once);
+		s.store.beforeNext("batchAcross", "webauthn-store.credentials", once);
+		return () => landed;
+	};
+
+	it.each<[string, (s: Served) => Promise<void> | void, object, string]>([
+		[
+			"a second factor",
+			(s) => {
+				s.state.factor = true;
+			},
+			{ status: 403, body: { error: "not_allowed" } },
+			"second_factor_held",
+		],
+		["a revocation", (s) => s.revoke(), unproved, "revoked"],
+	])("leaves nothing of it: %s", async (_, landing, answer, reason) => {
+		const s = await serve();
+		const options = await s.options();
+		const landed = during(s, () => landing(s));
+		expect(answered(await s.verify(options))).toEqual(answer);
+		expect(landed()).toBe(true);
+		expect(refusals(s)).toEqual([refusedFor(reason, "alice")]);
+		expect(await s.listed()).toEqual([]);
+	});
+
+	it("leaves nothing of it where the factor can then not be told, answering 503", async () => {
+		const s = await serve();
+		const options = await s.options();
+		const landed = during(s, () => {
+			s.state.down = "factors";
+		});
+		expect((await s.verify(options)).status).toBe(503);
+		expect(landed()).toBe(true);
+		expect(await s.listed()).toEqual([]);
+		expect(s.events).toEqual([]);
+	});
+
+	it("is recorded as unsure where the passkey is kept and only its witness's mark is not", async () => {
+		const s = await serve();
+		const options = await s.options();
+		s.state.unmarked = true;
+		expect((await s.verify(options)).status).toBe(503);
+		expect(await s.listed()).toHaveLength(1);
+		expect(s.events).toMatchObject([
+			{
+				kind: "device_passkey.registration.unsure",
+				subject: "alice",
+				attributes: { entry: phones, device: digest("phone-1"), source: "198.51.100.1" },
+			},
+		]);
+	});
+});
+
 describe("keeping the passkey", () => {
 	it("is refused, and nothing kept, where the subject was revoked since the options were made", async () => {
 		const s = await serve();
 		const options = await s.options();
 		s.advance(1000);
 		await s.revoke();
-		expect(await s.verify(options)).toMatchObject(unproved);
-		expect(refusals(s)).toEqual([refusedFor("revoked")]);
+		expect(answered(await s.verify(options))).toEqual(unproved);
+		expect(refusals(s)).toEqual([refusedFor("revoked", "alice")]);
 		expect(await s.listed()).toEqual([]);
 	});
 
 	it("answers 409 where the subject holds as many passkeys as it may, or the credential is kept already", async () => {
-		const s = await serve({}, { max: 1 });
+		const s = await serve({}, { passkeys: { "max-credentials": 1 } });
 		const holder = await registered(s);
 		const { assertion, challenge } = await asserted(s, holder);
 		const full = await s.verify(await s.options(assertion, challenge));
@@ -383,7 +489,7 @@ describe("keeping the passkey", () => {
 			response: response.create(made, page, { credentialId: credentialId as string }),
 		});
 		expect(conflict).toMatchObject({ status: 409, body: { error: "conflict" } });
-		expect(refusals(s)).toEqual([refusedFor("full"), refusedFor("conflict")]);
+		expect(refusals(s)).toEqual([refusedFor("full", "alice"), refusedFor("conflict", "bob")]);
 	});
 });
 
@@ -393,11 +499,11 @@ describe("the registration routes", () => {
 		["options", { device_proof: 7 }],
 		["options", { device_proof: "p", assertion: "a" }],
 		["options", { device_proof: "p", assertion: null }],
+		["options", { device_proof: "p", assertion: { id: "a" } }],
 		["verify", { response: {} }],
 		["verify", { device_proof: "p" }],
 		["verify", { device_proof: "p", response: [] }],
 		["verify", { device_proof: "p", response: {} }],
-		["verify", { device_proof: "p", response: {}, nickname: 7 }],
 	])("answer a malformed request to %s 400, no key asked for: %j", async (path, body) => {
 		const s = await serve();
 		expect(await s.send(path, body)).toMatchObject({
@@ -406,6 +512,14 @@ describe("the registration routes", () => {
 		});
 		expect(s.asked).toEqual([]);
 		expect(s.events).toEqual([]);
+	});
+
+	it.each([7, "", "a\u0000b"])("answer a nickname that is no label 400: %j", async (nickname) => {
+		const s = await serve();
+		const answer = await s.verify(await s.options(), undefined, { more: { nickname } });
+		expect(answer).toMatchObject({ status: 400, body: { error: "invalid_request" } });
+		expect(s.asked).toHaveLength(1);
+		expect(await s.listed()).toEqual([]);
 	});
 
 	it.each(["devices", "factors"] as const)(
@@ -424,10 +538,12 @@ describe("the registration routes", () => {
 
 	it("are counted together by source, past the section's limit answered 429", async () => {
 		const s = await serve({ requests: 2, window: "10s" });
-		await s.verify(await s.options());
+		await registered(s);
 		const limited = await s.options();
-		expect(limited.status).toBe(429);
+		expect(limited).toMatchObject({ status: 429, body: { error: "rate_limited" } });
 		expect(Number(limited.headers.get("retry-after"))).toBeGreaterThan(0);
+		const body = { device_proof: signed({ purpose: "registration-options" }) };
+		expect((await s.send("options", body, "198.51.100.2")).status).toBe(200);
 		s.advance(10_000);
 		expect((await s.options()).status).toBe(200);
 	});

@@ -16,19 +16,22 @@ Internal module of `device-passkeys`: registering a passkey from a device-ID sig
 
 | Cause | Answer |
 |---|---|
-| a member missing or of another type, a `nickname` that is no label, client data that does not read | `400 invalid_request` |
+| a member missing or of another type, a `nickname` that is no label, client data that does not read | `400 invalid_request`, not recorded |
 | the proof, the assertion, the new passkey or its challenge refused, or the subject revoked | `401 invalid_device_proof`, never which |
 | the subject holds a second factor | `403 not_allowed` |
 | the credential is kept already, or the subject holds as many as it may | `409` `conflict` or `full` |
-| something cannot be told | `503`, nothing kept |
+| something cannot be told | `503` |
+
+Before them stand `http`'s own answers to a body that is no JSON object and `rate-limit`'s `429`.
 
 ## Invariants
-- A subject that holds no passkey is let in by the device's proof alone; one that holds one also asserts it, with user verification whatever the settings, for a challenge made for this device. A subject revoked since that challenge is refused.
-- A subject holding a second factor that counts registers none. It is asked at options, before any passkey is, and again by `passkeys` before the passkey is written and after, with the revocation boundary: a factor bound meanwhile, or a revocation since the options, leaves nothing usable.
-- Options made for one device are redeemed by that device alone. A passkey the subject registers elsewhere between the two does not undo them.
+- A subject that holds no passkey is let in by the device's proof alone; one that holds one also asserts it, for a challenge made for this device whose options require user verification, and with it done, whatever `passkeys`' section says. Which of the two holds is told at options: a passkey the subject registers elsewhere before verify does not undo them. A subject revoked since that challenge is refused.
+- A subject holding a second factor that counts registers none. It is asked at options, before any passkey is, and again, with the revocation boundary, each time `passkeys` asks whether to go on: before the passkey is written, and after. A factor or a revocation either of them sees leaves nothing usable.
+- Options made for one device are redeemed by that device alone.
+- A `503` at verify kept nothing where the passkey was not admitted. Once it was, it may be usable, as `passkeys`' card says of what follows its write, and that is recorded as unsure.
 - A proof at options can be sent again while it lives: it makes challenges its device alone redeems, and tells whether the subject holds a passkey. The routes are limited together by source.
 - No client is asked, so no answer issues a token.
-- Each registration is recorded with its device's digest and whether the subject held none before; each refusal of the proof or of what follows it with one word from a fixed list. A malformed request is not recorded.
+- Each registration is recorded with its device's digest and whether the subject held no other then; each refusal of the proof, or of what follows it, with one word from a fixed list, and the subject once the proof told it.
 
 ## Depends on
 - `audit`, `http`, `labels`, `passkeys`, `rate-limit`, `request-source`, `subject-revocation`, `webauthn` (the challenge a response answers), `kernel` (the build context); the package's `proof`, registrar, contract, audit events and section
