@@ -24,6 +24,7 @@
 		"@mod/conformance-code": "workspace:*",
 		"@mod/conformance-identity": "workspace:*",
 		"@mod/conformance-keys": "workspace:*",
+		"@mod/signer-keys-http": "workspace:*",
 		"@mod/spec-checklist": "workspace:*",
 		"@mod/webauthn": "workspace:*",
 		"jose": "6.2.15"

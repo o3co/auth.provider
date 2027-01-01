@@ -5118,6 +5118,9 @@ importers:
       '@mod/conformance-keys':
         specifier: workspace:*
         version: link:../conformance-keys
+      '@mod/signer-keys-http':
+        specifier: workspace:*
+        version: link:../../user-ledger-http/signer-keys-http
       '@mod/spec-checklist':
         specifier: workspace:*
         version: link:../spec-checklist

@@ -40,6 +40,8 @@ onLegacy(passkeyArea, {
 		"passkey-session-login",
 		// The legacy build's passkey login at the token endpoint asks its users nothing.
 		"passkey-grant-asks-users",
+		// The legacy build knows a passkey by nothing of the device that registered it, and takes no proof beside one.
+		"passkey-device-proof",
 	],
 	differs: [
 		// A framed ceremony whose browser reports no top origin is accepted with no frame listed.

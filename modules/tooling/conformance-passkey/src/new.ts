@@ -18,6 +18,8 @@ const setUp = (part: PasskeyPart): NewPart => ({
 		"@mod/passkeys",
 		"@mod/passkey-registration",
 		...(part.login ? ["@mod/webauthn-login"] : []),
+		...(part.device ? ["@mod/device-passkeys"] : []),
+		...(part.device?.readsFactors ? ["@mod/device-passkeys-mfa"] : []),
 		...(part.secondFactor ? ["@mod/mfa-webauthn"] : []),
 		...(part.session ? ["@mod/login-passkey"] : []),
 		...(part.session?.witness ? ["@mod/passkey-witness-http", "@mod/passkey-witnessing"] : []),
@@ -53,13 +55,26 @@ const setUp = (part: PasskeyPart): NewPart => ({
 					"webauthn-login": {
 						requests: part.login.requests,
 						window: `${part.login.windowSeconds}s`,
+						...(part.login.acrValues ? { "acr-values": true } : {}),
 					},
+				}
+			: {}),
+		...(part.device
+			? {
+					"device-passkeys": {
+						issuers: [part.device.issuer],
+						...(part.device.secondFactors ? { "second-factors": part.device.secondFactors } : {}),
+					},
+					...(part.device.credential
+						? { "signer-keys-http": { credential: part.device.credential } }
+						: {}),
 				}
 			: {}),
 	},
 });
 
 const noSessionLogin = "a passkey login into a browser session, which the app does not compose";
+const noDevices = "a device's key beside a passkey, which the app does not take";
 const unvouched =
 	"a grant without a session on an app with a user ledger and verified-email: no source can vouch for the subject's email";
 
@@ -68,6 +83,7 @@ export function onPattern(part: PasskeyPart, _: unknown, modules: readonly strin
 		return { leaveOut: unvouched };
 	}
 	if (part.session && !modules.includes("@mod/login-passkey")) return { leaveOut: noSessionLogin };
+	if (part.device && !modules.includes("@mod/device-passkeys")) return { leaveOut: noDevices };
 	const own = setUp(part);
 	// The scenes register from a session signed in by password alone, which holds only where no
 	// proof may be asked before a first binding, as in the area's own run: the second-factor area

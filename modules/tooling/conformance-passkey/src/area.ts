@@ -15,7 +15,20 @@ export interface PasskeyPart {
 	/** How many passkeys one user may hold; the target's default when left out. */
 	readonly maxCredentials?: number;
 	/** Logging in with a passkey at the token endpoint, and how many options requests a source may make. */
-	readonly login?: { readonly requests: number; readonly windowSeconds: number };
+	readonly login?: {
+		readonly requests: number;
+		readonly windowSeconds: number;
+		/** Whether the login reads `acr_values` and answers an acr of the code part's table. */
+		readonly acrValues?: true;
+	};
+	/** Devices' keys, beside a passkey or to register one: the OAuth part's issuer whose signers they are, and its ledger's credential. */
+	readonly device?: {
+		readonly issuer: string;
+		readonly credential?: string;
+		/** What the app says of second factors, its default when left out, and whether a reading of them is composed. */
+		readonly secondFactors?: "gated" | "none";
+		readonly readsFactors?: boolean;
+	};
 	/** WebAuthn as a second factor, beside the second-factor area's, for the same relying party. */
 	readonly secondFactor?: boolean;
 	/** Logging in with a passkey into a browser session, and what it asks of password logins. */
