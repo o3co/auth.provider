@@ -17,7 +17,7 @@ import { challengeOf } from "@mod/webauthn";
 import events from "../audit-events.ts";
 import type { SecondFactorHolding } from "../contract.ts";
 import type { DeviceProof, ProveDevice } from "../proof/proof.ts";
-import { registrarOf } from "../registrar.ts";
+import { registrarOf, requesterOf } from "../registrar.ts";
 import type { Settings } from "../section.ts";
 
 export interface RegistrationParts {
@@ -87,15 +87,13 @@ export function registrationRoutes(p: RegistrationParts): {
 	const holdsSecondFactor = async (subject: string) =>
 		p.secondFactor !== undefined && (await p.secondFactor(subject));
 
-	/** Why the passkey asserted beside a proof does not let its subject go on, or none. */
-	const unasserted = async (assertion: Json, { subject, device }: Proved) => {
-		// The challenge was made for the device, under the name its passkeys are registered through.
-		const asserted = await p.passkeys.assert(assertion, registrarOf(device));
-		if (asserted.kind === "refused") return "passkey_refused";
-		if (asserted.subject !== subject) return "another_subject";
-		if (!asserted.userVerified) return "user_not_verified";
-		const { challengedAt } = asserted;
-		return (await p.revocation.check(subject, challengedAt)) === "valid" ? undefined : "revoked";
+	/** Since when the passkey asserted beside a proof lets its subject go on, or why it does not. */
+	const assertedBy = async (assertion: Json, { subject, device }: Proved) => {
+		const asserted = await p.passkeys.assert(assertion, requesterOf(device));
+		if (asserted.kind === "refused") return { refused: "passkey_refused" };
+		if (asserted.subject !== subject) return { refused: "another_subject" };
+		if (!asserted.userVerified) return { refused: "user_not_verified" };
+		return { since: asserted.challengedAt };
 	};
 
 	const route = (
@@ -127,16 +125,24 @@ export function registrationRoutes(p: RegistrationParts): {
 		if (proved.kind === "refused") return refused(request, unproved(proved.reason));
 		const { subject, device } = proved;
 		if (await holdsSecondFactor(subject)) return refused(request, secondFactorHeld, subject);
+		let since: number | undefined;
 		if (assertion) {
-			const reason = await unasserted(assertion, proved);
-			if (reason !== undefined) return refused(request, unproved(reason), subject);
+			const asserted = await assertedBy(assertion, proved);
+			if (asserted.refused !== undefined) {
+				return refused(request, unproved(asserted.refused), subject);
+			}
+			since = asserted.since;
 		} else if (await p.holding.held(subject)) {
-			const asked = await p.passkeys.challenge(registrarOf(device), {
+			const asked = await p.passkeys.challenge(requesterOf(device), {
 				userVerification: "required",
 			});
 			return jsonAnswer(200, { kind: "assertion", options: asked.options });
 		}
 		const made = await p.registrations.creation(subject, registrarOf(device));
+		// Read once the new challenge is stamped: a revocation this does not see is later, and verify refuses by it.
+		if (since !== undefined && (await p.revocation.check(subject, since)) !== "valid") {
+			return refused(request, unproved("revoked"), subject);
+		}
 		return jsonAnswer(200, { kind: "creation", options: made.options });
 	});
 
@@ -167,7 +173,7 @@ export function registrationRoutes(p: RegistrationParts): {
 		const kept = await p.registrations
 			.register(subject, response, nickname, admitted, registrar)
 			.catch((error) => {
-				// Admitted both times, the passkey may be usable, though what follows its write failed.
+				// Admitted both times, the passkey may be usable, though something after failed.
 				if (admissions === 2) {
 					record("device_passkey.registration.unsure", { subject, attributes: named });
 				}
@@ -175,6 +181,7 @@ export function registrationRoutes(p: RegistrationParts): {
 			});
 		if (kept.kind === "refused") {
 			const { reason } = kept;
+			if (reason === "unreadable") return invalid(unreadable);
 			if (factorHeld) return refused(request, secondFactorHeld, subject);
 			if (reason === "conflict" || reason === "full") {
 				return refused(request, { status: 409, error: reason, reason }, subject);

@@ -12,11 +12,11 @@ export default auditEvents({
 	},
 	"device_passkey.registered": {
 		attributes: ["entry", "device", "first", "source"],
-		when: "a passkey is registered from a device-ID sign-in, for the event's subject: `entry` is the issuer of the device's key, `device` a digest naming the device; `first` is `true` where the subject held no other passkey as this one was sent in",
+		when: "a passkey is registered from a device-ID sign-in, for the event's subject: `entry` is the issuer of the device's key, `device` a digest naming the device; `first` is `true` where the subject held no other passkey when this one was sent in, so of two sent in at once both may say so",
 	},
 	"device_passkey.registration.unsure": {
 		attributes: ["entry", "device", "source"],
-		when: "a registration from a device is answered unavailable after the passkey was admitted and written: it may be usable, by the event's subject, and the answer did not say so",
+		when: "a registration from a device fails after its passkey was written and admitted: it may be usable, by the event's subject, and the answer did not say so",
 	},
 	"device_passkey.registration.refused": {
 		attributes: ["reason", "source"],

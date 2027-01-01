@@ -1,13 +1,18 @@
 import { routes } from "@mod/http";
 import { signerProofs, signerProofTypes } from "@mod/jwt-bearer";
-import { defineModule } from "@mod/kernel";
+import { contract, defineModule } from "@mod/kernel";
 import { passkeyEvidence } from "@mod/webauthn-login";
-import { deviceProofType, secondFactorHolding } from "./contract.ts";
+import { deviceProofType, type SecondFactorHolding, secondFactorHolding } from "./contract.ts";
 import { deviceEvidenceIn, evidenceTakes } from "./evidence/evidence.ts";
 import { provingWith } from "./proof/proof.ts";
 import { registrationIn, registrationTakes } from "./registration/registration.ts";
 import { secondFactorRefusals } from "./second-factors.ts";
 import { section } from "./section.ts";
+
+/** Who tells whether a subject holds a second factor, as the section says: one reading, or none where the app keeps none. */
+const secondFactors = contract<Partial<Pick<SecondFactorHolding, "held">>>(
+	"device-passkeys.second-factors",
+);
 
 export default defineModule(
 	{
@@ -19,32 +24,32 @@ export default defineModule(
 	(m) => [
 		m.contribute(signerProofTypes).by(() => ({ typ: deviceProofType })),
 		m.contribute(passkeyEvidence).by(async (c) => {
-			const readings = await c.collect(secondFactorHolding);
 			const judged = await deviceEvidenceIn(c);
-			const stated = c.section["second-factors"];
-			const refusals = [
-				...(judged.kind === "refused" ? judged.refusals : []),
-				...secondFactorRefusals(readings, stated),
-			];
-			if (judged.kind === "refused" || refusals.length > 0) return c.refuseAll(refusals);
+			if (judged.kind === "refused") return c.refuseAll(judged.refusals);
 			if (!c.section["hwk-requires-user-verification"]) {
 				c.log.warn("device-passkeys.user_verification_not_required", {
 					reason: "hwk is added to a login whose passkey did not verify its user",
 				});
 			}
+			return judged.evidence;
+		}),
+		m.provide(secondFactors).by(async (c) => {
+			const readings = await c.collect(secondFactorHolding);
+			const stated = c.section["second-factors"];
+			const refusals = secondFactorRefusals(readings, stated);
+			if (refusals.length > 0) return c.refuseAll(refusals);
 			if (stated === "none") {
 				c.log.warn("device-passkeys.second_factors_unread", {
 					reason: "nothing composed tells whether a subject holds a second factor",
 				});
 			}
-			return judged.evidence;
+			const [reading] = readings;
+			return reading ? { held: (subject) => reading.held(subject) } : {};
 		}),
 		...(["options", "verify"] as const).map((name) =>
 			m.contribute(routes).by(async (c) => {
 				const prove = provingWith(await c.get(signerProofs), c.section);
-				// One where the section says second factors are kept, none where it says none are: any other refuses boot above.
-				const [reading] = await c.collect(secondFactorHolding);
-				const held = reading && ((subject: string) => reading.held(subject));
+				const { held } = await c.get(secondFactors);
 				return (await registrationIn(c, prove, held))[name];
 			}),
 		),

@@ -58,9 +58,9 @@ async function serve(
 	const asked: Parameters<Verify>[1][] = [];
 	const state = {
 		trusted: true,
-		down: undefined as "devices" | "factors" | undefined,
-		/** Whether the subject holds a second factor. */
-		factor: false,
+		down: undefined as "devices" | "factors" | "holding" | undefined,
+		/** The subjects that hold a second factor. */
+		factors: new Set<string>(),
 		/** Whether the passkey witness's mark cannot be set for a registration. */
 		unmarked: false,
 	};
@@ -79,7 +79,8 @@ async function serve(
 			.by(() => ({ provesKeys: () => true }) as Partial<SenderBindings> as SenderBindings),
 		m.contribute(passkeyWitnessing).by(() => ({
 			settle: async (_subject, at, holds) => {
-				if (state.unmarked && at === "registration") throw new Unavailable("passkey-witness");
+				const unset = state.unmarked && at === "registration";
+				if (unset || state.down === "holding") throw new Unavailable("passkey-witness");
 				return holds();
 			},
 			emptied: async () => {},
@@ -88,9 +89,9 @@ async function serve(
 			? [
 					m.contribute(secondFactorHolding).by(() => ({
 						declaredBy: "stand-ins",
-						held: async () => {
+						held: async (subject) => {
 							if (state.down === "factors") throw new Unavailable("mfa");
-							return state.factor;
+							return state.factors.has(subject);
 						},
 					})),
 				]
@@ -190,6 +191,19 @@ async function asserted(s: Served, by: ReturnType<typeof softwareAuthenticator>,
 	return { assertion: by.get(given, page), challenge: given.challenge };
 }
 
+/** Runs `landing` as `passkeys` writes the record, after its first ask, and answers whether it ran. */
+const during = (s: Served, landing: () => Promise<void> | void) => {
+	let landed = false;
+	const once = async () => {
+		if (landed) return;
+		landed = true;
+		await landing();
+	};
+	s.store.beforeNext("putIfAbsent", "webauthn-store.credentials", once);
+	s.store.beforeNext("batchAcross", "webauthn-store.credentials", once);
+	return () => landed;
+};
+
 /** What was answered, whole: a refusal tells no more than its word. */
 const answered = ({ status, body }: Answer) => ({ status, body });
 const unproved = { status: 401, body: { error: "invalid_device_proof" } };
@@ -211,8 +225,12 @@ describe("a first passkey from a device", () => {
 		expect(options.headers.get("cache-control")).toContain("no-store");
 		const authenticator = softwareAuthenticator();
 		const kept = await s.verify(options, authenticator, { more: { nickname: "My phone" } });
-		expect(kept).toMatchObject({ status: 200, body: { backedUp: false } });
-		expect(await s.listed()).toEqual([kept.body.credentialId]);
+		const [passkey] = await s.app.get(registrations).listed("alice");
+		expect(passkey).toMatchObject({ nickname: "My phone", transports: [expect.any(String)] });
+		expect(answered(kept)).toEqual({
+			status: 200,
+			body: { credentialId: passkey?.id, transports: passkey?.transports, backedUp: false },
+		});
 		const requester = { by: "test", id: "login" };
 		const login = (await s.app.get(passkeys).challenge(requester)).options as RequestOptions;
 		expect(
@@ -317,6 +335,39 @@ describe("a later passkey from a device", () => {
 		expect(answered(await s.options(assertion, challenge))).toEqual(unproved);
 		expect(refusals(s)).toEqual([refusedFor("revoked", "alice")]);
 	});
+
+	it("is refused where the revocation lands as the options are made, whichever read it lands before", async () => {
+		let landings = 0;
+		for (let read = 1; read === landings + 1; read++) {
+			const s = await serve();
+			const { assertion, challenge } = await asserted(s, await registered(s));
+			let left = read;
+			const before = async () => {
+				left -= 1;
+				if (left > 0) return s.store.beforeNext("get", "webauthn-store.subjects", before);
+				landings += 1;
+				s.advance(1000);
+				await s.revoke();
+				s.advance(1000);
+			};
+			s.store.beforeNext("get", "webauthn-store.subjects", before);
+			const options = await s.options(assertion, challenge);
+			if (landings === read) expect(answered(options), String(read)).toEqual(unproved);
+			await stop();
+		}
+		expect(landings).toBeGreaterThan(1);
+	});
+
+	it("is registered with all asked anew after a revocation", async () => {
+		const s = await serve();
+		const holder = await registered(s);
+		s.advance(1000);
+		await s.revoke();
+		s.advance(1000);
+		const { assertion, challenge } = await asserted(s, holder);
+		expect((await s.verify(await s.options(assertion, challenge))).status).toBe(200);
+		expect(await s.listed()).toHaveLength(2);
+	});
 });
 
 describe("a device proof at the registration routes", () => {
@@ -372,22 +423,35 @@ describe("a subject that holds a second factor", () => {
 		const s = await serve();
 		const holder = await registered(s);
 		const { assertion, challenge } = await asserted(s, holder);
-		s.state.factor = true;
+		s.state.factors.add("alice");
+		// Refused before it is read whether the subject holds a passkey.
+		s.state.down = "holding";
 		expect(answered(await s.options())).toEqual(notAllowed);
 		expect(answered(await s.options(assertion, challenge))).toEqual(notAllowed);
 		expect(refusals(s)).toEqual(Array(2).fill(refusedFor("second_factor_held", "alice")));
 		// The refusal took no challenge: the same assertion is good once the factor is gone.
-		s.state.factor = false;
+		s.state.factors.clear();
+		s.state.down = undefined;
 		expect((await s.options(assertion, challenge)).status).toBe(200);
 	});
 
-	it("registers none where the factor was bound since the options", async () => {
+	it("registers none where the factor was bound since the options, writing nothing", async () => {
 		const s = await serve();
 		const options = await s.options();
-		s.state.factor = true;
+		s.state.factors.add("alice");
+		const written = during(s, () => {});
 		expect(answered(await s.verify(options))).toEqual(notAllowed);
+		expect(written()).toBe(false);
 		expect(refusals(s)).toEqual([refusedFor("second_factor_held", "alice")]);
 		expect(await s.listed()).toEqual([]);
+	});
+
+	it("holds up no other subject", async () => {
+		const s = await serve();
+		s.state.factors.add("alice");
+		const options = await s.options(undefined, undefined, "phone-b", "bob");
+		const bob = { signer: "phone-b", subject: "bob" };
+		expect((await s.verify(options, softwareAuthenticator(), bob)).status).toBe(200);
 	});
 
 	it("is not asked for where the section says none are kept", async () => {
@@ -398,30 +462,17 @@ describe("a subject that holds a second factor", () => {
 });
 
 describe("what lands as the passkey is written", () => {
-	/** Runs `landing` as `passkeys` writes the record, after its first ask, and answers whether it ran. */
-	const during = (s: Served, landing: () => Promise<void> | void) => {
-		let landed = false;
-		const once = async () => {
-			if (landed) return;
-			landed = true;
-			await landing();
-		};
-		s.store.beforeNext("putIfAbsent", "webauthn-store.credentials", once);
-		s.store.beforeNext("batchAcross", "webauthn-store.credentials", once);
-		return () => landed;
-	};
-
 	it.each<[string, (s: Served) => Promise<void> | void, object, string]>([
 		[
 			"a second factor",
 			(s) => {
-				s.state.factor = true;
+				s.state.factors.add("alice");
 			},
 			{ status: 403, body: { error: "not_allowed" } },
 			"second_factor_held",
 		],
 		["a revocation", (s) => s.revoke(), unproved, "revoked"],
-	])("leaves nothing of it: %s", async (_, landing, answer, reason) => {
+	])("leaves nothing of it usable: %s", async (_, landing, answer, reason) => {
 		const s = await serve();
 		const options = await s.options();
 		const landed = during(s, () => landing(s));
@@ -460,12 +511,14 @@ describe("what lands as the passkey is written", () => {
 });
 
 describe("keeping the passkey", () => {
-	it("is refused, and nothing kept, where the subject was revoked since the options were made", async () => {
+	it("is refused, and nothing written, where the subject was revoked since the options were made", async () => {
 		const s = await serve();
 		const options = await s.options();
 		s.advance(1000);
 		await s.revoke();
+		const written = during(s, () => {});
 		expect(answered(await s.verify(options))).toEqual(unproved);
+		expect(written()).toBe(false);
 		expect(refusals(s)).toEqual([refusedFor("revoked", "alice")]);
 		expect(await s.listed()).toEqual([]);
 	});
@@ -544,7 +597,9 @@ describe("the registration routes", () => {
 		expect(Number(limited.headers.get("retry-after"))).toBeGreaterThan(0);
 		const body = { device_proof: signed({ purpose: "registration-options" }) };
 		expect((await s.send("options", body, "198.51.100.2")).status).toBe(200);
-		s.advance(10_000);
+		s.advance(9_999);
+		expect((await s.options()).status).toBe(429);
+		s.advance(1);
 		expect((await s.options()).status).toBe(200);
 	});
 });
