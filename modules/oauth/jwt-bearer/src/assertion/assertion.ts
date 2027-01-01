@@ -15,6 +15,8 @@ export type Checked =
 			/** The signer it stands for: its `sub`, or a self-issued signer's thumbprint. */
 			readonly subject: string;
 			readonly jti: string;
+			/** The thumbprints of its signer's own keys, as its issuer's signers tell them. */
+			readonly ownKeys: readonly string[];
 			readonly expiresAt: number;
 			/** When it says it was made (epoch ms); none when it does not say. */
 			readonly issuedAt?: number;
@@ -131,9 +133,9 @@ export async function check(
 	// An access token (RFC 9068) is no assertion, whoever signed it and whatever its aud names.
 	if (named === undefined || named.typ === "at+jwt") return untrusted;
 	const { entry, of: signers, sentIssuer, signer: asked } = named;
-	const verifier = await signers.verifierFor(asked);
-	if (!verifier) return untrusted;
-	const verified = await verifier.verify(assertion);
+	const reading = await signers.readingFor(asked);
+	if (!reading) return untrusted;
+	const verified = await reading.verifier.verify(assertion);
 	if (verified.kind === "unavailable") throw new Unavailable("jwt-bearer");
 	if (verified.kind === "invalid") return invalid(reasonOf(verified));
 	const parsed = claimsShape.safeParse(verified.claims);
@@ -147,6 +149,7 @@ export async function check(
 		sentIssuer,
 		subject: asked.lookup,
 		jti: parsed.data.jti,
+		ownKeys: reading.own,
 		expiresAt: Number(verified.claims.exp) * 1000,
 		...(typeof iat === "number" ? { issuedAt: iat * 1000 } : {}),
 		header: verified.header,

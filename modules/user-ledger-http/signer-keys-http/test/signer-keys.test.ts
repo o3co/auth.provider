@@ -27,6 +27,7 @@ import outboundModule from "@mod/outbound/module";
 import { credentialPolicy, credentialRefusalText, outboundRefusals } from "@mod/outbound-policy";
 import { memoryRecords } from "@mod/records/testing";
 import secretHashModule from "@mod/secret-hash/module";
+import senderBindingModule from "@mod/sender-binding/module";
 import { simulatedStore } from "@mod/store/testing";
 import { subjectRevocationStandIn } from "@mod/subject-revocation/testing";
 import { tlsOptionsForTests } from "@mod/tls-options/testing";
@@ -392,6 +393,7 @@ describe("signer-keys-http under jwt-bearer", () => {
 				issuerModule,
 				clientsModule,
 				secretHashModule,
+				senderBindingModule,
 				grantCaller,
 				clientAllowanceModule,
 				outboundModule,

@@ -10,7 +10,7 @@ Internal module of `jwt-bearer`: checking a JWT assertion, all but its single us
 
 ## Offers
 - `signerOf` (a JWT, what is kept of each trusted issuer, the prefixes) → the signer it names and its header's type, read unverified and the signer's shape checked, or none; `reasonOf`, the grant's words for why a verifier refused one.
-- `check` (assertion, signers by issuer, the prefixes of issuers that take self-issued signers) → valid (the trusted issuer it is read as, the `iss` as sent, the subject it stands for, `jti`, expiry, and when it says it was made) / invalid with the reason the grant answers; a valid one carries its verified header and every claim, frozen.
+- `check` (assertion, signers by issuer, the prefixes of issuers that take self-issued signers) → valid (the trusted issuer it is read as, the `iss` as sent, the subject it stands for, its signer's own keys by their thumbprints, `jti`, expiry, and when it says it was made) / invalid with the reason the grant answers; a valid one carries its verified header and every claim, frozen.
 
 ## Invariants
 - Nothing read unverified reaches a key source unchecked: the issuer must be a string and trusted, the subject well formed as `users` bounds a subject (1 to 255 ASCII characters, as OpenID Connect Core bounds one; a key thumbprint where its issuer says so), and a `kid` text of 1 to 256 well-formed characters.

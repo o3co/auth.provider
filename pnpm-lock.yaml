@@ -6092,6 +6092,9 @@ importers:
       '@mod/secret-hash':
         specifier: workspace:*
         version: link:../../foundation/secret-hash
+      '@mod/sender-binding':
+        specifier: workspace:*
+        version: link:../../oauth/sender-binding
       '@mod/store':
         specifier: workspace:*
         version: link:../../foundation/store

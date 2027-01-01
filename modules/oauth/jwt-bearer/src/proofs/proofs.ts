@@ -14,7 +14,7 @@ import {
 } from "../contract.ts";
 import { type IssuerEntry, selfIssuedOf } from "../issuers/issuers.ts";
 import { type Limits, verifierPolicy } from "../policy/policy.ts";
-import { contributedKeys } from "../signers.ts";
+import { contributedKeys, eachSignersOwn } from "../signers.ts";
 import { type DeclaredTypes, declaredTypesIn } from "./types.ts";
 
 /** What the proofs are verified with. */
@@ -51,8 +51,7 @@ function provingBy(
 	if (entry.upstream === undefined || resolver === undefined) return "its subject is not linked";
 	if ("keys" in entry || "jwks-uri" in entry || keys === undefined)
 		return "its keys are not contributed";
-	if (keys.perSigner !== true && !thumbprint)
-		return "its keys are not told to be each signer's own";
+	if (!eachSignersOwn(thumbprint, keys)) return "its keys are not told to be each signer's own";
 	return { entry, upstream: entry.upstream, keys, resolver, thumbprint };
 }
 
