@@ -436,9 +436,11 @@ While the ledger cannot answer, every password login outside the exempt group an
 
 1. To register: `POST /oauth/device-passkeys/registration/options`. Answered `assertion`, use a passkey the user holds and ask again with it. Answered `creation`, create the passkey and send it to `/oauth/device-passkeys/registration/verify`.
 2. To log in: the passkey grant with `device_proof`, and a DPoP proof by the same key.
-3. To remove a passkey the user can use on the device: ask the options route as in 1, and where it answers `assertion`, send the passkey's assertion to `/oauth/device-passkeys/removal`, with a proof whose `purpose` is `removal`. Asked again, the options route then answers `creation` where the user holds none.
+3. To remove a passkey: ask the options route with no assertion. Answered `assertion`, use the passkey to remove and send it to `/oauth/device-passkeys/removal`, with a proof whose `purpose` is `removal` and whose `challenge` is the one answered. `200` says it is gone. To register another, ask the options route anew.
 
-**Watching it.** Keep the audit events with a receiver that keeps their attributes, and tell the user of each `device_passkey.registered`. Treat `device_passkey.registration.unsure` as registered: the answer failed, though the passkey may be usable. `first` says whether the subject held no other passkey when this one was sent in, not whether one was used to register it. Tell the user of each `device_passkey.removed` too, and treat `device_passkey.removal.unsure` as one that may have removed it: where a passkey witness is composed and the registration routes then go on answering `503`, [its mark stands beside no passkey](#filling-the-passkey-witnesss-marks). Where a login says `pop` and not `hwk`, `device_passkey.login` says why in its `result`.
+**Watching it.** Keep the audit events with a receiver that keeps their attributes, and tell the user of each `device_passkey.registered`. Treat `device_passkey.registration.unsure` as registered: the answer failed, though the passkey may be usable. `first` says whether the subject held no other passkey when this one was sent in, not whether one was used to register it. Where a login says `pop` and not `hwk`, `device_passkey.login` says why in its `result`.
+
+Tell the user of each `device_passkey.removed` too. After a `device_passkey.removal.unsure` the passkey may be gone or not: a login with it tells. Where the options route goes on answering `503` though the ledgers and the store answer, and `passkey.enrollment_inconsistent` is recorded, follow [a mark beside no passkey](#filling-the-passkey-witnesss-marks).
 
 **A lost or stolen device.**
 
@@ -448,9 +450,10 @@ While the ledger cannot answer, every password login outside the exempt group an
 
 **A new device.** A passkey synced to it was registered from the old one, so its logins there say `pop`, and the platform may refuse to create another while the subject holds that one. To have `hwk` on the new device, the old passkey is removed first and one is registered there:
 
-1. Check that the user can register from the new device and has another way to sign in meanwhile. A subject holding a counting second factor registers none from a device, and one holding another passkey must be able to use it.
-2. The user removes the old passkey: from the new device, by using it there, or from a browser session (`POST /oauth/webauthn/registrations/remove`). Where they can do neither, an operator resets the subject's passkeys, which removes them all.
-3. The user registers from the new device, at once: until a subject left with no passkey does, any of its devices' keys, the old device's too, lets a first one in. So revoke an old device that is no longer used at the ledger before step 2.
+1. Check that the user can register from the new device and has another way to sign in meanwhile. A subject holding a counting second factor registers and removes none from a device, and one holding another passkey must be able to use it.
+2. Where the old device is no longer used, revoke it at the ledger. From the last passkey's removal until the next is registered, any of the subject's devices' keys lets a first one in, and a registration begun then can finish after it. Under `login-passkey.password = refused-when-held`, the subject's password logs in again too.
+3. The user removes the old passkey: from the new device, by using it there, or from a browser session (`POST /oauth/webauthn/registrations/remove`). Where they can do neither, an operator [resets the subject's passkeys](#resetting-a-subjects-passkeys).
+4. The user registers from the new device, at once. After a reset, its proofs are refused (`401`) until `jwt-bearer.clock-skew` (default `30s`) has passed.
 
 The passkey removed no longer logs in from any device it was synced to, though the platform may still show it, and the next says `hwk` only on the device it is registered from. So have the app ask the user, never replace a passkey only because a login said `pop`.
 
