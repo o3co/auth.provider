@@ -61,7 +61,7 @@ export type TrustedIssuerScene = (
 			readonly publicPem: string;
 	  }
 	/**
-	 * Linked: its signers' keys asked of a ledger at `keysUrl`, the subject the user found by `upstream`.
+	 * Linked: its signers' keys asked of a ledger at `keysUrl`, by its `credential` if any, the subject the user found by `upstream`.
 	 * `thumbprint`: a signer's `sub` is its key's JWK thumbprint. `selfIssuedPrefix`: it takes too the
 	 * self-issued signers whose `iss` and `sub` are the prefix and their key's thumbprint.
 	 */
@@ -70,6 +70,7 @@ export type TrustedIssuerScene = (
 			readonly linked: {
 				readonly upstream: string;
 				readonly keysUrl: string;
+				readonly credential?: string;
 				readonly thumbprint?: true;
 				readonly selfIssuedPrefix?: string;
 			};
