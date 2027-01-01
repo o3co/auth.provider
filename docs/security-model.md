@@ -276,7 +276,7 @@ To shorten a delay: shorten `tokens.access-token-lifetime`, compose `subject-tok
   - Setting `device-passkeys.second-factors = none` only where the app keeps no second factors: a subject holding one could then register and remove passkeys from a device, and every start warns `device-passkeys.second_factors_unread`.
   - Setting `device-passkeys.hwk-requires-user-verification = false` only where holding the unlocked device is enough: every start warns `device-passkeys.user_verification_not_required`.
   - Setting `login-passkey.counts-as-mfa = false` where a passkey a device's key let in must not stand for a second factor at a browser login; it holds for every passkey.
-  - Telling the user of each passkey registered, and resetting the passkeys of a subject whose device was lost ([runbook](runbook.md#passkeys-registered-from-a-device)).
+  - Telling the user of each passkey registered or removed, revoking a device no longer used before its user's last passkey is removed, and resetting the passkeys of a subject whose device was lost ([runbook](runbook.md#passkeys-registered-from-a-device)).
 
 ## Rate limits
 
