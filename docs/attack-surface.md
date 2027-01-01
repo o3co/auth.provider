@@ -9,7 +9,7 @@ Packages with a module the full template with every opt-in does not compose: `@m
 
 ## Routes
 
-56 routes (GET 22, POST 34); each is in [the route reference](routes.md).
+58 routes (GET 22, POST 36); each is in [the route reference](routes.md).
 
 - `HEAD` is answered for each `GET` that does not change state (16 of them), and for no other: a `GET` that changes state is never reached by `HEAD`.
 - A CORS preflight (`OPTIONS` with `Access-Control-Request-Method`) is answered for the routes a path reaches that take cross-origin requests.
@@ -30,6 +30,8 @@ Routes that take other sites' requests, by their reason:
 | POST | `/ledger/subject-revocations` | `@mod/subject-revocation-http` | A server's call proved by its own credential; it reads no cookie. |
 | GET | `/oauth/authorize` | `@mod/authorize` | An authorization request arrives as a navigation from the client's site by design; it only starts what the user's own login and consent complete. |
 | POST | `/oauth/authorize` | `@mod/authorize` | An authorization request arrives as a navigation from the client's site by design; it only starts what the user's own login and consent complete. |
+| POST | `/oauth/device-passkeys/registration/options` | `@mod/device-passkeys` | It reads no cookie: each request holds a proof the device's own key signs for it, which another site has none of. |
+| POST | `/oauth/device-passkeys/registration/verify` | `@mod/device-passkeys` | It reads no cookie: each request holds a proof the device's own key signs for it, which another site has none of. |
 | POST | `/oauth/device_authorization` | `@mod/device-grant` | A device's client calls it with its own client authentication and reads no cookie. |
 | POST | `/oauth/federation-grants` | `@mod/federation-grants` | A confidential client's own call, authenticated as that client; it reads no cookie. |
 | POST | `/oauth/federation-grants/*` | `@mod/federation-grants` | A confidential client's own call, authenticated as that client; it reads no cookie. |
@@ -192,7 +194,7 @@ Secrets kept in stores (sealed transactions, secret hashes) are in each module's
 | `device-grant.attempts-window` | `@mod/device-grant` | `"5m"` | shortened: the guesses `attempts` allows come back sooner |
 | `device-grant.code-lifetime` | `@mod/device-grant` | `"10m"` | past the default ten minutes, up to an hour: a user code can be guessed and a device code used that long |
 | `device-passkeys.hwk-requires-user-verification` | `@mod/device-passkeys` | `true` | `false`: a login says `hwk` though its passkey did not verify the user, so whoever holds the unlocked device passes; warned at every start |
-| `device-passkeys.second-factors` | `@mod/device-passkeys` | `"gated"` | `none`: said of an app that keeps second factors, nothing tells `device-passkeys` that a subject holds one; warned at every start |
+| `device-passkeys.second-factors` | `@mod/device-passkeys` | `"gated"` | `none`: said of an app that keeps second factors, a subject holding one registers passkeys by a device's key alone, or with a passkey it holds; warned at every start |
 | `dpop.nonce.required` | `@mod/dpop` | `"as"` | `never`: no nonce is asked, so a proof made ahead is taken within its window |
 | `exchange-id-tokens.max-age` | `@mod/exchange-id-tokens` | `"10m"` | past the default ten minutes, up to an hour: an older id_token is taken for an exchange |
 | `external-jwt.key-set-max-age` | `@mod/external-jwt` | `"1d"` | past the default day, up to 30: a key set is still used that long after its fetch while no new one can be had, a key removed upstream among it |

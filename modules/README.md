@@ -277,7 +277,7 @@ What each module contains is described by that module's contract card (each modu
 | Passkeys (each subject's user handle and credentials), assertions by them, registering them for a subject, reading a credential and making a user handle | contract / setting / data | passkeys |
 | Registering passkeys from a session (the registration routes), and their request budget | route / setting | passkey-registration |
 | Logging in with a passkey (the grant `urn:o3co:oauth:grant-type:webauthn`, its request options), and the amr it gives | grant contribution / contract / setting | webauthn-login |
-| Device-bound passkey logins: the device proof beside an assertion, whether the passkey, the device's key and the user's verification make the login one, and the `hwk` it adds | contribution / setting | device-passkeys |
+| Device-bound passkey logins: the device proof beside an assertion, whether the passkey, the device's key and the user's verification make the login one, and the `hwk` it adds; registering a passkey from a device-ID sign-in | contribution / route / extension point / setting | device-passkeys |
 | Telling device-passkeys whether a subject holds a second factor that counts, by mfa's reading | contribution | device-passkeys-mfa |
 | Logging into a browser session with a passkey (its options and assertion routes), and refusing a password login of a subject holding one where the operator says so | route / contribution / setting | login-passkey |
 | An operator's reset of a subject's passkeys, and the passkeys' step of mfa-reset's parts | contract | passkey-reset |

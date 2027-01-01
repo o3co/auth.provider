@@ -2718,18 +2718,36 @@ importers:
       '@mod/audit':
         specifier: workspace:*
         version: link:../../foundation/audit
+      '@mod/http':
+        specifier: workspace:*
+        version: link:../../foundation/http
       '@mod/jwt-bearer':
         specifier: workspace:*
         version: link:../../oauth/jwt-bearer
       '@mod/kernel':
         specifier: workspace:*
         version: link:../../foundation/kernel
+      '@mod/labels':
+        specifier: workspace:*
+        version: link:../../foundation/labels
       '@mod/passkeys':
         specifier: workspace:*
         version: link:../passkeys
+      '@mod/rate-limit':
+        specifier: workspace:*
+        version: link:../../foundation/rate-limit
+      '@mod/request-source':
+        specifier: workspace:*
+        version: link:../../foundation/request-source
       '@mod/sender-binding':
         specifier: workspace:*
         version: link:../../oauth/sender-binding
+      '@mod/subject-revocation':
+        specifier: workspace:*
+        version: link:../../identity/subject-revocation
+      '@mod/webauthn':
+        specifier: workspace:*
+        version: link:../webauthn
       '@mod/webauthn-login':
         specifier: workspace:*
         version: link:../webauthn-login
@@ -2740,6 +2758,15 @@ importers:
       '@mod/clients':
         specifier: workspace:*
         version: link:../../identity/clients
+      '@mod/http-server':
+        specifier: workspace:*
+        version: link:../../foundation/http-server
+      '@mod/store':
+        specifier: workspace:*
+        version: link:../../foundation/store
+      '@mod/webauthn-store':
+        specifier: workspace:*
+        version: link:../../templates/webauthn-store
       vitest:
         specifier: 5.0.5
         version: 5.0.5(@opentelemetry/api@1.9.1)(@types/node@26.6.5)(vite@8.3.8(@types/node@26.6.5)(yaml@2.9.1))

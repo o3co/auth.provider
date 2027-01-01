@@ -170,7 +170,7 @@ export const coverage: Coverage = {
 		{
 			key: "device-passkeys.second-factors",
 			weakens:
-				"`none`: said of an app that keeps second factors, nothing tells `device-passkeys` that a subject holds one; warned at every start",
+				"`none`: said of an app that keeps second factors, a subject holding one registers passkeys by a device's key alone, or with a passkey it holds; warned at every start",
 		},
 		{
 			key: "device-passkeys.hwk-requires-user-verification",
