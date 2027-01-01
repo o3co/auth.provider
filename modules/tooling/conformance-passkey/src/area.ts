@@ -21,10 +21,9 @@ export interface PasskeyPart {
 		/** Whether the login reads `acr_values` and answers an acr of the code part's table. */
 		readonly acrValues?: true;
 	};
-	/** Devices' keys, beside a passkey or to register one: the OAuth part's issuer whose signers they are, and its ledger's credential. */
+	/** Devices' keys, beside a passkey or to register one: the OAuth part's linked issuer whose signers they are. */
 	readonly device?: {
 		readonly issuer: string;
-		readonly credential?: string;
 		/** What the app says of second factors, and whether `hwk` needs a verified user; the target's defaults when left out. */
 		readonly secondFactors?: "gated" | "none";
 		readonly verifiedUser?: boolean;

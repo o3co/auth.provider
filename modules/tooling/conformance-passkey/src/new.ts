@@ -67,9 +67,6 @@ const setUp = (part: PasskeyPart): NewPart => ({
 							? {}
 							: { "hwk-requires-user-verification": part.device.verifiedUser }),
 					},
-					...(part.device.credential
-						? { "signer-keys-http": { credential: part.device.credential } }
-						: {}),
 				}
 			: {}),
 	},

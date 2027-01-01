@@ -152,7 +152,11 @@ const sceneOver = (ledger: ReturnType<typeof ledgers>, said: Said = {}) => {
 						? { issuer: phones, alg: "EdDSA", publicPem: pem(alice.old.key.publicKey, "spki") }
 						: {
 								issuer: phones,
-								linked: { upstream: "phones", keysUrl: ledger.signers.url(ledger.base()) },
+								linked: {
+									upstream: "phones",
+									keysUrl: ledger.signers.url(ledger.base()),
+									credential: ledger.signers.credential,
+								},
 								client: "handsets",
 							},
 				],
@@ -170,7 +174,6 @@ const sceneOver = (ledger: ReturnType<typeof ledgers>, said: Said = {}) => {
 			login: { requests: 1000, windowSeconds: 60, acrValues: true },
 			device: {
 				issuer: phones,
-				...(said.unlinked ? {} : { credential: ledger.signers.credential }),
 				...(said.factors ? {} : { secondFactors: "none" as const }),
 				...said.device,
 			},
