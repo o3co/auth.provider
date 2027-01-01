@@ -72,7 +72,13 @@ const ownEntry = {
 	"accept-any-subject": true,
 };
 /** A linked issuer whose signers' keys a module contributes, its subjects those users links. */
-const devicesEntry = { issuer: devices, subject: "linked", upstream: "device", client: "phones" };
+const devicesEntry = {
+	issuer: devices,
+	subject: "linked",
+	upstream: "device",
+	client: "phones",
+	"sender-proves-signer-key": false,
+};
 
 const jwtOnly = allowancesFor({
 	grants: [grantType],
@@ -407,6 +413,7 @@ describe("a grant naming no client, by an issuer's client", () => {
 			subject: "as-is",
 			"subject-is-key-thumbprint": true,
 			"self-issued-prefix": prefix,
+			"sender-proves-signer-key": false,
 			client: "agents",
 		};
 		const s = await serve([phones, devicesEntry], { extra: [held] });

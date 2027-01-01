@@ -985,6 +985,7 @@ describe("signers whose keys a module contributes, and subjects users links", ()
 	const device = generateKeyPairSync("ed25519");
 	const other = generateKeyPairSync("ed25519");
 	const fixedIss = "app.devices";
+	const anySender = { "sender-proves-signer-key": false };
 	const deviceKey = async (k = device) => ({ ...(await exportJWK(k.publicKey)), alg: "EdDSA" });
 	const thumbOf = async (k = device) =>
 		calculateJwkThumbprint(await exportJWK(k.publicKey), "sha256");
@@ -1018,7 +1019,10 @@ describe("signers whose keys a module contributes, and subjects users links", ()
 			})),
 		]);
 
-	const entry = (more: Record<string, unknown> = {}) => [{ issuer: fixedIss, ...more }];
+	/** The devices' entry, its assertions taken from any sender. */
+	const entry = (more: Record<string, unknown> = {}) => [
+		{ issuer: fixedIss, ...anySender, ...more },
+	];
 	const otherIss = "app.phones";
 	/** Keys contributed for the second issuer, answering none. */
 	const otherSigning = defineModule({ name: "phone-keys", replicaSafe: true, takes: [] }, (m) => [
@@ -1214,7 +1218,7 @@ describe("signers whose keys a module contributes, and subjects users links", ()
 				() => [],
 				(error: BootRefused) => error.refusals,
 			);
-		const own = { subject: "as-is", "subject-is-key-thumbprint": true };
+		const own = { subject: "as-is", "subject-is-key-thumbprint": true, ...anySender };
 		const at = (i: number) => `jwt-bearer.issuers.${i}.self-issued-prefix`;
 		// A prefix that starts an issuer: its own, or another's.
 		expect(await refusalsOf(entry({ ...own, "self-issued-prefix": "app." }))).toEqual([
@@ -1240,12 +1244,13 @@ describe("signers whose keys a module contributes, and subjects users links", ()
 	it("tells at boot which issuers take self-issued signers, by place and never by prefix", async () => {
 		const logged = recordingLog();
 		const issuers = [
-			{ issuer: fixedIss, subject: "as-is", "subject-is-key-thumbprint": true },
+			{ issuer: fixedIss, subject: "as-is", "subject-is-key-thumbprint": true, ...anySender },
 			{
 				issuer: otherIss,
 				subject: "as-is",
 				"subject-is-key-thumbprint": true,
 				"self-issued-prefix": "device:",
+				...anySender,
 			},
 		];
 		const given = assembly(undefined, issuer, located, issuers, outboundModule, [

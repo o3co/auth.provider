@@ -30,7 +30,11 @@ export type SendersRead =
 
 const placeOf = (at: number) => `jwt-bearer.issuers.${at}`;
 
-const asks = (entry: IssuerEntry) => entry["sender-proves-signer-key"];
+const asks = (entry: IssuerEntry) => entry["sender-proves-signer-key"] === true;
+
+/** The refusal of an entry that could ask for its signer's key and does not say whether it does. */
+const unsaid =
+	"required, its keys being each signer's own: true takes an assertion only from a request proving a key of its signer, false from any";
 
 /**
  * Whether an entry as written may have signers whose keys are their own, so that what a request
@@ -53,7 +57,9 @@ export function sendersWith(p: {
 		const where = `${placeOf(at)}.sender-proves-signer-key`;
 		const own = eachSignersOwn(entry["subject-is-key-thumbprint"], contributed.get(entry.issuer));
 		if (!asks(entry)) {
-			if (own && mayBeOwn(entry)) anySender.set(entry.issuer, placeOf(at));
+			if (!own || !mayBeOwn(entry)) continue;
+			if (entry["sender-proves-signer-key"] === undefined) refusals.push({ where, reason: unsaid });
+			else anySender.set(entry.issuer, placeOf(at));
 		} else if (!own) {
 			refusals.push({ where, reason: "its keys are not told to be each signer's own" });
 		} else if (p.bindings?.provesKeys() !== true) {

@@ -437,6 +437,7 @@ describe("an ID-JAG where no issuer takes the profile", () => {
 			issuer: "https://devices.example",
 			subject: "as-is",
 			"subject-is-key-thumbprint": true,
+			"sender-proves-signer-key": false,
 			"self-issued-prefix": "device:",
 		};
 		const s = await serve([plainEntry, devices], { extra: [deviceKeys] });

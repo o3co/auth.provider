@@ -48,8 +48,9 @@ const first = generateKeyPairSync("ed25519");
 const second = generateKeyPairSync("ed25519");
 const other = generateKeyPairSync("ed25519");
 
-const linked = { issuer: devices, subject: "linked", upstream: "device" };
-const required = { ...linked, "sender-proves-signer-key": true };
+const unwritten = { issuer: devices, subject: "linked", upstream: "device" };
+const linked = { ...unwritten, "sender-proves-signer-key": false };
+const required = { ...unwritten, "sender-proves-signer-key": true };
 
 /** A kind as `dpop` declares itself (its confirmation a key's thumbprint), or as `mtls` does. */
 const kindOf = (member: string, tokenType: string, provesKey: boolean) =>
@@ -326,7 +327,7 @@ describe("an entry whose assertions are taken only from a request proving the si
 		expect(spent).toEqual(["j-1"]);
 	});
 
-	it("leaves an entry without it as it was, telling at boot its place and at each token the client that proved no key of the signer", async () => {
+	it("takes any sender for an entry that says so, telling at boot its place and at each token the client that proved no key of the signer", async () => {
 		const s = await serve([linked]);
 		const told = () =>
 			s
@@ -384,6 +385,89 @@ describe("an entry whose assertions are taken only from a request proving the si
 		expect(await refusals([{ ...required, keys }], { contributes: false })).toEqual([whole]);
 		const set = { ...required, "jwks-uri": `${devices}/jwks` };
 		expect(await refusals([set], { contributes: false })).toEqual([whole]);
+	});
+
+	it("refuses boot where an entry whose signers' keys are their own does not say, by place, whatever proves a key", async () => {
+		const unsaid = (at: number) => ({
+			where: `jwt-bearer.issuers.${at}.sender-proves-signer-key`,
+			reason:
+				"required, its keys being each signer's own: true takes an assertion only from a request proving a key of its signer, false from any",
+		});
+		for (const kinds of [[dpop], [mtls], []])
+			expect(await refusals([unwritten], { kinds })).toEqual([unsaid(0)]);
+		const named = { issuer: devices, subject: "as-is", "subject-is-key-thumbprint": true };
+		const keys = [{ alg: "EdDSA", "public-key": pem(first.publicKey) }];
+		const whole = { issuer: "https://idp.example", subject: "as-is", "accept-any-subject": true };
+		expect(await refusals([named], { perSigner: false })).toEqual([unsaid(0)]);
+		expect(await refusals([{ issuer: devices, subject: "as-is" }])).toEqual([unsaid(0)]);
+		expect(
+			await refusals(
+				[
+					{ ...whole, keys },
+					{ ...named, keys },
+				],
+				{ contributes: false },
+			),
+		).toEqual([unsaid(1)]);
+	});
+
+	it("tells every entry refused at once, each at its place and for its own reason", async () => {
+		const keys = [{ alg: "EdDSA", "public-key": pem(first.publicKey) }];
+		const named = (issuer: string) => ({
+			issuer,
+			subject: "as-is",
+			"subject-is-key-thumbprint": true,
+			keys,
+		});
+		const asking = { "sender-proves-signer-key": true };
+		const upstream = { issuer: "https://idp.example", subject: "linked", upstream: "idp" };
+		const told = await refusals(
+			[
+				unwritten,
+				named("https://a.example"),
+				{ ...upstream, keys, ...asking },
+				{ ...named("https://b.example"), ...asking },
+			],
+			{ kinds: [mtls] },
+		);
+		const where = (at: number) => `jwt-bearer.issuers.${at}.sender-proves-signer-key`;
+		expect(told).toEqual([
+			{ where: where(0), reason: expect.stringMatching(/^required, /) },
+			{ where: where(1), reason: expect.stringMatching(/^required, /) },
+			{ where: where(2), reason: "its keys are not told to be each signer's own" },
+			{ where: where(3), reason: "no binding kind composed proves a key, as dpop's does" },
+		]);
+	});
+
+	it("warns of each entry taking any sender at its own place, and of none that says so needlessly", async () => {
+		const keys = [{ alg: "EdDSA", "public-key": pem(first.publicKey) }];
+		const any = { "sender-proves-signer-key": false };
+		const upstream = { issuer: "https://idp.example", subject: "linked", upstream: "idp" };
+		const named = { issuer: "https://a.example", subject: "as-is", keys, ...any };
+		const warned = async (...given: Parameters<typeof serve>) =>
+			(await serve(...given))
+				.lines()
+				.filter(({ event }) => event === "jwt-bearer.any_sender")
+				.map(({ fields }) => fields);
+		expect(
+			await warned([
+				linked,
+				{ ...upstream, keys, ...any },
+				{ ...named, "subject-is-key-thumbprint": true },
+			]),
+		).toEqual([{ key: "jwt-bearer.issuers.0" }, { key: "jwt-bearer.issuers.2" }]);
+		const jag = { issuer: devices, subject: "as-is", profile: "id-jag", ...any };
+		expect(await warned([jag])).toEqual([]);
+	});
+
+	it("asks an entry to say nothing where its signers' keys are not their own, nor an ID-JAG's", async () => {
+		const keys = [{ alg: "EdDSA", "public-key": pem(first.publicKey) }];
+		expect(await refusals([{ ...unwritten, keys }], { contributes: false })).toBe("booted");
+		expect(await refusals([unwritten], { perSigner: false })).toBe("booted");
+		const set = { ...unwritten, "jwks-uri": `${devices}/jwks` };
+		expect(await refusals([set], { contributes: false })).toBe("booted");
+		const jag = { issuer: devices, subject: "as-is", profile: "id-jag" };
+		expect(await refusals([jag])).toBe("booted");
 	});
 
 	it("refuses boot where no composed kind proves a key, at each entry that asks for one", async () => {
