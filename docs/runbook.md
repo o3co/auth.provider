@@ -20,6 +20,7 @@ How to run auth-provider 0.19: Redis, rotating keys, upgrading, and what to watc
 - [Filling the passkey witness's marks](#filling-the-passkey-witnesss-marks)
 - [Passkey logins into a session](#passkey-logins-into-a-session)
 - [Resetting a subject's passkeys](#resetting-a-subjects-passkeys)
+- [Passkeys registered from a device](#passkeys-registered-from-a-device)
 - [Checking outbound peers' revocation](#checking-outbound-peers-revocation)
 - [Name resolution](#name-resolution)
 - [The TLS connection to a metadata document's host](#the-tls-connection-to-a-metadata-documents-host)
@@ -417,6 +418,40 @@ While the ledger cannot answer, every password login outside the exempt group an
 - **To recover from a leaked passkey**, stop the subject's work first: no new login, session or passkey registration for the subject, and wait for the running ones to finish. Then reset, check the subject with the backfill (`none`), and let the subject back in. Without that, someone holding the leaked passkey can sign in between the first boundary and the removal and register a passkey of their own that the reset leaves.
 - **While 0.18 instances still run**, which write a passkey's record and the list apart, these guarantees hold only once they and the requests they took are gone.
 - **A subject whose store lost its records**, the mark alone left, is mended by a reset, which makes the subject's holder anew: stop the subject's work first, as above.
+
+## Passkeys registered from a device
+
+`device-passkeys` lets an app that signs in by its device's key register a passkey with no browser session, and lets a login by that passkey, with a proof by the key beside it, say `hwk`. What that promises is in [the security model](security-model.md#passkeys-bound-to-a-device).
+
+**Setting it up.**
+
+1. In `jwt-bearer.issuers`, the devices' issuer has `subject = linked` and its `upstream`; `signer-keys-http` names the same `issuer` and the ledger's `keys-url`. The ledger gives each device a signer of its own, and answers `"storage": "hardware"` only where it checked every key of the answer as it was enrolled.
+2. The user ledger finds a user by the linked signer and by subject: over HTTP, set `users-http.upstream-url` and `users-http.subject-url`.
+3. Compose `device-passkeys` and `dpop`, and name the issuer in `device-passkeys.issuers`.
+4. Where the app keeps second factors, compose `device-passkeys-mfa` beside `mfa`. Where it keeps none, set `device-passkeys.second-factors = none`. Boot is refused until one of the two is so.
+5. To have tokens carry an acr, name it in `acr.values`, as `"phrh": [["pop", "hwk"]]` and `"phr": [["pop"]]`, and set `webauthn-login.acr-values = true`. The app sends `"acr_values": "phrh phr"` in the grant. One not met never refuses the login, so whoever needs `phrh` reads the token's `acr`.
+6. Where a passkey must not stand for a second factor at a browser login, one a device's key let in among them, set `login-passkey.counts-as-mfa = false`.
+
+**What the app does.** Each proof is a JWT by the device's key, of the `typ` and claims the card of `device-passkeys`' `proof` gives.
+
+1. To register: `POST /oauth/device-passkeys/registration/options`. Answered `assertion`, use a passkey the user holds and ask again with it. Answered `creation`, create the passkey and send it to `/oauth/device-passkeys/registration/verify`.
+2. To log in: the passkey grant with `device_proof`, and a DPoP proof by the same key.
+
+**Watching it.** Keep the audit events with a receiver that keeps their attributes, and tell the user of each `device_passkey.registered`. Treat `device_passkey.registration.unsure` as registered: the answer failed, though the passkey may be usable. `first` says whether the subject held no other passkey when this one was sent in, not whether one was used to register it. Where a login says `pop` and not `hwk`, `device_passkey.login` says why in its `result`.
+
+**A lost or stolen device.**
+
+1. Revoke the device at the ledger: its proofs are refused from then on. A passkey registered from it still logs in without one, as `pop`.
+2. Look for the subject's `device_passkey.registered` and `device_passkey.registration.unsure` since the loss. Unless every passkey is known to be the user's and none is on the lost device, [reset the subject's passkeys](#resetting-a-subjects-passkeys), stopping the subject's work first as it says: a registration under way as the device was revoked may still finish.
+3. Tokens and refresh families already issued go on. To end them too, [revoke the subject](#revoking-a-user-from-the-ledger), which also says what that leaves.
+
+**A new device.** A passkey synced to it was registered from the old one, so its logins there say `pop`, and the platform may refuse to create another while the subject holds that one. To have `hwk` on the new device, the old passkey is removed first and one is registered there:
+
+1. Check that the user can register from the new device and has another way to sign in meanwhile. A subject holding a counting second factor registers none from a device, and one holding another passkey must be able to use it.
+2. The user removes the old passkey from a browser session (`POST /oauth/webauthn/registrations/remove`). Where the app has no browser login, an operator resets the subject's passkeys, which removes them all.
+3. The user registers from the new device.
+
+The passkey removed no longer logs in from any device it was synced to, though the platform may still show it, and the next says `hwk` only on the device it is registered from. So have the app ask the user, never replace a passkey only because a login said `pop`.
 
 ## Checking outbound peers' revocation
 
