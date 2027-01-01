@@ -9,7 +9,7 @@
 - The ceremonies and the relying party: `webauthn`. What an assertion leads to, and the amr it adds (the login and second-factor modules). The routes that register passkeys, and who may register.
 
 ## Offers
-- `passkeys`: a challenge the same for everyone, made for a requester (`Requester`: who asks, by its own name, and an id of its own), and the assertion of a discoverable passkey redeemed by the same alone → subject, challenge and its time, credential id, user verified, backup eligible, and the registrar, if any; or a refusal. A requester or registrar whose part is no non-empty string is thrown, the caller's mistake, before the store is read.
+- `passkeys`: a challenge the same for everyone, made for a requester (`Requester`: who asks, by its own name, and an id of its own), requiring user verification where asked, and the assertion of a discoverable passkey redeemed by the same alone → subject, challenge and its time, credential id, user verified, backup eligible, and the registrar, if any; or a refusal. A requester or registrar whose part is no non-empty string is thrown, the caller's mistake, before the store is read.
 - `registrations`: options for a subject's new passkey, for a `Registrar` or none, and keeping the one a response creates → the credential, or a refusal (the ceremony's, `unreadable`, `no-challenge`, `conflict`, `full`, `revoked`). Its members and the caller's check are on the internal module `registration`'s card.
   - The caller answers for who the subject is: only a module that authenticated it may ask.
 - `passkeyHolding`, which any module may take: the read side of holding, whether subjects hold passkeys.
