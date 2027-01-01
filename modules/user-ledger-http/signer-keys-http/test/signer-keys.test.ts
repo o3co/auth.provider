@@ -36,6 +36,7 @@ import { tokensStandIn } from "@mod/tokens/testing";
 import { SignJWT } from "jose";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import signerKeysHttp from "../src/module.ts";
+import { signerKeysLedger } from "../src/testing.ts";
 
 const credential = randomBytes(32).toString("hex");
 const fixedIss = "https://devices.example";
@@ -308,6 +309,70 @@ it("takes outbound's credential policy only with a credential, its takes naming 
 	// takes, so wherever it boots the policy is there, and without a credential it is left untaken.
 	const { credential: _, ...bare } = settings();
 	expect(await unused(bare)).toEqual(["outbound.credentials"]);
+});
+
+describe("the fake ledger of ./testing", () => {
+	let ledger = signerKeysLedger(fixedIss);
+	const at = (more: Record<string, unknown> = {}) =>
+		open(
+			settings({
+				"keys-url": ledger.url(`http://${pair}`),
+				credential: ledger.credential,
+				...more,
+			}),
+		);
+	beforeEach(() => {
+		ledger = signerKeysLedger(fixedIss);
+		script = (asked) => ledger.answer(asked) ?? { status: 599 };
+	});
+	const answered = (body: string) =>
+		ledger.answer({
+			method: "POST",
+			path: new URL(ledger.url("http://ledger")).pathname,
+			headers: { authorization: `Bearer ${ledger.credential}` },
+			body,
+		});
+
+	it("answers a signer's one key as enrolled, its storage where told, and none once revoked", async () => {
+		const { keys } = await at();
+		const asked = () => keys.keysOf({ subject: "phone" });
+		ledger.enroll("phone", deviceJwk);
+		const answer = { kind: "keys", keys: [deviceJwk], algorithms: ["EdDSA", "ES256", "RS256"] };
+		expect(await asked()).toEqual(answer);
+		ledger.enroll("phone", deviceJwk, "hardware");
+		expect(await asked()).toEqual({ ...answer, hardware: true });
+		expect(await keys.keysOf({ subject: "another" })).toEqual({ kind: "none" });
+		ledger.revoke("phone");
+		expect(await asked()).toEqual({ kind: "none" });
+		// Not known and revoked, which the module reads as one.
+		const call = (subject: string) => answered(JSON.stringify({ issuer: fixedIss, subject }));
+		expect([call("another"), call("phone")]).toEqual([{ status: 404 }, { status: 410 }]);
+	});
+
+	it("is unavailable to a wrong set-up: another credential, another issuer or another path", async () => {
+		ledger.enroll("phone", deviceJwk);
+		for (const [wrong, status] of [
+			[{ credential }, 401],
+			[{ issuer: "https://others.example" }, 400],
+			[{ "keys-url": keysUrl() }, 599],
+		] as const) {
+			const { keys, logged } = await at(wrong);
+			const failure = await keys.keysOf({ subject: "phone" }).catch((e) => e);
+			expect(isUnavailable(failure), String(status)).toBe(true);
+			expect(logged.lines().at(-1)).toMatchObject({ fields: { status } });
+		}
+	});
+
+	it("refuses a call this module does not send, and a key another signer holds", () => {
+		ledger.enroll("phone", deviceJwk);
+		const named = { issuer: fixedIss, subject: "phone" };
+		expect(answered(JSON.stringify({ ...named, kid: "k-1" }))?.status).toBe(200);
+		for (const body of ["", "null", '{"subject":"phone"}', JSON.stringify({ issuer: fixedIss })]) {
+			expect(answered(body), body).toEqual({ status: 400 });
+		}
+		expect(answered(JSON.stringify({ ...named, kid: 1 }))).toEqual({ status: 400 });
+		expect(() => ledger.enroll("tablet", { ...deviceJwk, kid: "other" })).toThrow();
+	});
 });
 
 describe("signer-keys-http under jwt-bearer", () => {

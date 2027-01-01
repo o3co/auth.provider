@@ -7,7 +7,8 @@
 	"narrower": "internal",
 	"optIn": true,
 	"exports": {
-		"./module": "./src/module.ts"
+		"./module": "./src/module.ts",
+		"./testing": "./src/testing.ts"
 	},
 	"dependencies": {
 		"@mod/jwt-bearer": "workspace:*",
