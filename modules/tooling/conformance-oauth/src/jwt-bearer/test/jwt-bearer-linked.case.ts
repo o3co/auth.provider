@@ -1,4 +1,4 @@
-import { generateKeyPairSync, type KeyObject, sign } from "node:crypto";
+import { generateKeyPairSync, type KeyObject, randomBytes, sign } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { areaTarget, type Started, sceneOf } from "@mod/conformance";
@@ -29,8 +29,9 @@ const app: ClientScene = {
 	defaultScopes: ["read"],
 };
 
-/** The device ledger: a device's public key by its handle, for its issuer and no kid alone; 410 once revoked, 404 when not known. */
+/** The device ledger: a device's public key by its handle, for its issuer and no kid alone; 410 once revoked, 404 when not known, 401 without its credential. */
 let ledger: Server;
+const credential = randomBytes(32).toString("base64url");
 const asked: { issuer?: unknown; subject?: unknown; kid?: unknown }[] = [];
 function startLedger(): Promise<string> {
 	ledger = createServer((request, response) => {
@@ -52,7 +53,8 @@ function startLedger(): Promise<string> {
 				kid === undefined &&
 				typeof subject === "string" &&
 				subject in deviceKeys;
-			const status = !known ? 404 : subject === "device-revoked" ? 410 : 200;
+			const proved = request.headers.authorization === `Bearer ${credential}`;
+			const status = !proved ? 401 : !known ? 404 : subject === "device-revoked" ? 410 : 200;
 			response.writeHead(status, { "content-type": "application/json" });
 			const jwk = known ? deviceKeys[subject as Handle].publicKey.export({ format: "jwk" }) : {};
 			response.end(status === 200 ? JSON.stringify({ keys: [jwk], algorithms: ["EdDSA"] }) : "{}");
@@ -130,7 +132,9 @@ describe.runIf(areaTarget().can("trusted-issuers"))("C. jwt-bearer with a linked
 				oauthArea.part({
 					issuer,
 					clients: [app],
-					jwtBearer: { issuers: [{ issuer: devices, linked: { upstream: "devices", keysUrl } }] },
+					jwtBearer: {
+						issuers: [{ issuer: devices, linked: { upstream: "devices", keysUrl, credential } }],
+					},
 				}),
 			),
 		);
