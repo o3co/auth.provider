@@ -96,7 +96,7 @@ async function serve(
 				evidence: await c.collect(passkeyEvidence),
 				types: await c.collect(signerProofTypes),
 			})),
-			...(given.readings ?? []).map((declaredBy) =>
+			...(given.readings ?? ["one"]).map((declaredBy) =>
 				m.contribute(secondFactorHolding).by(() => ({
 					declaredBy,
 					held: async (subject) => {
@@ -118,8 +118,7 @@ async function serve(
 		over: Partial<Asserted> = {},
 		request: Request = { client, binding },
 	) => (evidence[0] as PasskeyEvidence).judge(proof, { ...asserted, ...over }, request);
-	const warned = lines().map(({ event }) => event);
-	return { state, asked, held, warned, events: recorded.events, evidence, types, judge };
+	return { state, asked, held, lines: lines(), events: recorded.events, evidence, types, judge };
 }
 
 const loggedIn = (result: string, entry = phones) => ({
@@ -297,9 +296,15 @@ describe("the section", () => {
 			expect(await s.judge("a.b.c", elsewhere)).toEqual({ kind: "none" });
 			s.state.answer = { ...proved, hardware: false };
 			expect(await s.judge("a.b.c", unverified)).toEqual({ kind: "none" });
-			expect(s.warned).toEqual(["device-passkeys.user_verification_not_required"]);
+			expect(s.lines).toEqual([
+				{
+					level: "warn",
+					event: "device-passkeys.user_verification_not_required",
+					fields: { reason: "hwk is added to a login whose passkey did not verify its user" },
+				},
+			]);
 		}
-		expect((await serve()).warned).toEqual([]);
+		expect((await serve()).lines).toEqual([]);
 	});
 
 	it("refuses boot with every reason at once: each issuer whose signers cannot prove, by its place alone, no binding that proves a key, and two that tell who holds a second factor", async () => {
@@ -316,8 +321,8 @@ describe("the section", () => {
 				reason: "a device proof needs a sender binding that proves a key: compose dpop",
 			},
 			{
-				where: "device-passkeys",
-				reason: "more than one module tells who holds a second factor: one, two",
+				where: "device-passkeys.second-factors",
+				reason: "more than one reading tells who holds a second factor, by: one, two",
 			},
 		]);
 	});
@@ -332,13 +337,43 @@ describe("the section", () => {
 		expect(first?.where).toBe(`device-passkeys.${key}`);
 	});
 
-	it("refuses boot where no binding proves a key alone, and on two readings of second factors alone", async () => {
-		expect(await refusalsOf(serve({}, { provesKeys: false }))).toHaveLength(1);
-		expect(await refusalsOf(serve({}, { readings: ["one", "two"] }))).toHaveLength(1);
+	it("refuses boot where no binding proves a key", async () => {
+		expect(await refusalsOf(serve({}, { provesKeys: false }))).toEqual([
+			expect.objectContaining({ where: "device-passkeys" }),
+		]);
 	});
 
-	it("takes one that tells who holds a second factor, and asks it nothing at a login", async () => {
-		const s = await serve({}, { readings: ["one"] });
+	const unread =
+		"no reading tells who holds a second factor: compose device-passkeys-mfa beside mfa, or write none where the app keeps no second factors";
+	const twice = "more than one reading tells who holds a second factor, by: mfa, other";
+	const contrary =
+		"the section says the app keeps no second factors, yet a contributed reading tells who holds one, by: mfa";
+	it.each<[string, Record<string, unknown>, readonly string[], string]>([
+		["no reading tells who holds one", {}, [], unread],
+		["none does, with gated written", { "second-factors": "gated" }, [], unread],
+		["two do", {}, ["mfa", "other"], twice],
+		["one does though the section says none", { "second-factors": "none" }, ["mfa"], contrary],
+	])("refuses boot on second factors where %s", async (_, section, readings, reason) => {
+		expect(await refusalsOf(serve(section, { readings }))).toEqual([
+			{ where: "device-passkeys.second-factors", reason },
+		]);
+	});
+
+	it("takes a section that says no second factors are kept, and warns at every start", async () => {
+		for (let start = 0; start < 2; start++) {
+			const s = await serve({ "second-factors": "none" }, { readings: [] });
+			expect(s.lines).toEqual([
+				{
+					level: "warn",
+					event: "device-passkeys.second_factors_unread",
+					fields: { reason: "nothing composed tells whether a subject holds a second factor" },
+				},
+			]);
+		}
+	});
+
+	it("asks who holds a second factor of no login", async () => {
+		const s = await serve();
 		expect(await s.judge()).toEqual({ kind: "adds", amr: ["hwk"] });
 		expect(s.held).toEqual([]);
 	});
