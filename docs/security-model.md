@@ -14,6 +14,7 @@ What auth-provider 0.19 guarantees, and what it leaves to the deployment. Each g
 - [Tokens](#tokens)
 - [Client authentication](#client-authentication)
 - [Sender-constrained tokens](#sender-constrained-tokens)
+- [Passkeys bound to a device](#passkeys-bound-to-a-device)
 - [Rate limits](#rate-limits)
 - [Upstream identity providers](#upstream-identity-providers)
 - [Outbound requests](#outbound-requests)
@@ -36,6 +37,7 @@ Every guarantee here rests on what the deployment does. Each section's "Left to 
 - **Redis keeps what it is checked to keep.** Its persistence stays as it was at boot, the replicas persist too, and a lagging replica is never promoted ([Storage](#storage)).
 - **An upstream's word on its own authentication is trusted as far as it is mapped.** An IdP's `amr` and `auth_time` count as the IdP says, for what `federation.idps.<name>.upstream-amr` maps and the fresh-login allowance lets in ([Upstream identity providers](#upstream-identity-providers)).
 - **A signer key ledger answers the keys signers hold now.** `signer-keys-http` asks for each assertion and keeps nothing between them, so a key the ledger still answers still signs.
+- **A ledger that names hardware checked it, and tells devices apart.** With `device-passkeys`, a ledger answers `hardware` only where it checked, as each key of the answer was enrolled, that hardware holds it and does not give it out, and never gives two devices one signer: `hwk`, and which device a passkey was registered on, rest on it ([Passkeys bound to a device](#passkeys-bound-to-a-device)).
 - **Its origin's other subdomains are its own.** Double-submit CSRF protection relies on them being unable to set the cookie ([Browsers](#browsers-sessions-cookies-and-csrf)).
 - **Its configuration and its credentials are its own.** The configuration files and environment that hold secrets are readable only by the app, and whoever writes them is trusted; each ledger's `credential` is known only to the app and that ledger.
 - **What it composes from outside the release is its own to hold.** [Packages outside the release](outside-modules.md#what-is-and-is-not-checked) says what is checked of such a package and what is not, and how such an app is run.
@@ -190,6 +192,7 @@ To shorten a delay: shorten `tokens.access-token-lifetime`, compose `subject-tok
   - A consent to a client from a metadata document (`clients-cimd`) holds for the document as read, in all its fields. Once the document differs, the user is asked again before any code: nothing agreed to before carries over, a request under `prompt=none` is refused `consent_required`, and a challenge made before the change is `unknown_challenge`, at the consent page's read and at its post alike, which then writes nothing. A document that comes back as it was counts again. A difference is seen when the kept document is next read, at most `clients-cimd.cache-lifetime` after it was read, and sooner where the document's `Cache-Control` says so. A consent kept under no document counts for no such client, so its user is asked once.
   - The consent page's route answers every redirect destination of the client, for every client, in the form `redirect-uris` shows them.
   - With second factors composed, `mfa-entry` holds sessions to them: under `mfa.mode = required` using a session needs one, and changing credentials needs one proven recently (or a recent sign-in while none is held). Where a binding proof can be asked (`mfa-binding-proof`), a recent sign-in does not stand for one while none is held (`mfa_enrollment_required`): a subject's first counting factor, first passkey and first IdP link stand behind that proof, the factor bound through the session's own enrolment, which asks it. Every credentials entry first reads the subject's factors, judged against the witness, so a factor store that cannot answer makes every credentials route unavailable, witness or not. `mfa` refuses to boot without it, whatever the mode, so no app holds factors that sessions are not held to.
+  - A passkey registered from a device, with no session, stands behind the device's proof instead ([Passkeys bound to a device](#passkeys-bound-to-a-device)).
 - **Left to you:**
   - Keeping other subdomains of your origin from being taken over: double submit relies on them being unable to set the cookie.
   - Ending sessions with revocation, not by waiting out their lifetime, when they must end now.
@@ -252,6 +255,27 @@ To shorten a delay: shorten `tokens.access-token-lifetime`, compose `subject-tok
   - Choosing `mtls.revocation.on-unavailable` (`reject` refuses during a revocation outage; `allow` binds with a warning, and every start warns `mtls.binds_during_outage`). With `mtls.revocation.mode = disabled`, no certificate's revocation is checked, and every start warns `mtls.revocation_unchecked`.
   - The self-signed mTLS mode (`mtls.mode = self-signed`) binds any certificate that parses, with no path to an anchor and no revocation. Every start warns `mtls.self_signed`.
   - Whether a client binds its tokens and how it authenticates are each client's: `sections.sender-binding.required` and the client's `method`. Bearer tokens and `client_secret` stay allowed by default, as a web client with neither DPoP nor mutual TLS is the common one; require binding and an asymmetric method for each client that can hold a key.
+
+## Passkeys bound to a device
+
+`device-passkeys` is for an app that signs in by a key its device holds, as a linked issuer of `jwt-bearer`. The app sends a proof by that key (a device proof) beside a passkey.
+
+- **Guaranteed:**
+  - A passkey login says `hwk` only where the passkey was registered from that device, its authenticator says it verified the user (unless `hwk-requires-user-verification` is off), and a key the ledger says is in hardware signed both the device proof, for that login's challenge and client, and the request's DPoP proof. Its token is bound to that key and comes with no refresh token.
+  - A device proof that holds without all of that leaves the login what it is without one, `pop` and its refresh token. One that does not hold refuses the login, and a ledger that cannot answer makes it `503`.
+  - The ledger is asked for each device proof, at a login or a registration, so a device revoked there has its next proof refused.
+  - A device proof is never taken as an assertion, nor an assertion as a device proof.
+  - From a device, a subject holding a passkey as it asks for the options registers another only by using one it holds, with user verification. Under `second-factors = gated` (the default), a subject holding a counting second factor registers none: that is asked again as the passkey is kept.
+- **Not guaranteed:**
+  - How the passkey itself is kept, or that it and the device are in one place: an assertion carried from another device while the device's key signs says `hwk` too. No attestation is asked, and user verification is the authenticator's word.
+  - More than the device's key behind a first passkey. Any key the ledger answers for, in hardware or not, lets in the first passkey of a subject holding no counting second factor, and that passkey counts as any other: at a browser login it is a second factor too, where its user was verified and `login-passkey.counts-as-mfa` is on, and on its device it can say `hwk`. It outlives the device's revocation, and still logs in without a device proof, as `pop`.
+  - That an issuer's `client` confines this. An entry's `client` in `jwt-bearer.issuers` confines the tokens its assertions are issued; once the entry is in `device-passkeys.issuers`, a passkey its devices register logs in at any client allowed the passkey grant and, where the app composes `login-passkey`, into a browser session, from which any client may be authorized.
+  - That a proof sent for registration options is used once. Beside no assertion it can be sent again until it expires (`device-passkeys.proof-lifetime`, default `60s`): whoever holds it learns the subject, its user handle and whether it holds a passkey or a second factor, and can register nothing without the device's key.
+- **Left to you:**
+  - Setting `device-passkeys.second-factors = none` only where the app keeps no second factors: a subject holding one could then register passkeys by a device's key, and every start warns `device-passkeys.second_factors_unread`.
+  - Setting `device-passkeys.hwk-requires-user-verification = false` only where holding the unlocked device is enough: every start warns `device-passkeys.user_verification_not_required`.
+  - Setting `login-passkey.counts-as-mfa = false` where a passkey a device's key let in must not stand for a second factor at a browser login; it holds for every passkey.
+  - Telling the user of each passkey registered, and resetting the passkeys of a subject whose device was lost ([runbook](runbook.md#passkeys-registered-from-a-device)).
 
 ## Rate limits
 
