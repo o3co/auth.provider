@@ -8,6 +8,7 @@ import { deviceEvidenceIn, evidenceTakes } from "./evidence/evidence.ts";
 import { exchangeIn, exchangeTakes } from "./exchange/exchange.ts";
 import { provingWith } from "./proof/proof.ts";
 import { registrationIn, registrationTakes } from "./registration/registration.ts";
+import { removalIn, removalTakes } from "./removal/removal.ts";
 import { secondFactorRefusals } from "./second-factors.ts";
 import { section } from "./section.ts";
 
@@ -27,6 +28,7 @@ export default defineModule(
 			...exchangeTakes,
 			...assertionTakes,
 			...registrationTakes,
+			...removalTakes,
 		],
 	},
 	(m) => [
@@ -63,5 +65,10 @@ export default defineModule(
 				];
 			}),
 		),
+		m.contribute(routes).by(async (c) => {
+			const prove = provingWith(await c.get(signerProofs), c.section);
+			const { held } = await c.get(secondFactors);
+			return removalIn(c, prove, await exchangeIn(c, held), await assertionsIn(c));
+		}),
 	],
 );

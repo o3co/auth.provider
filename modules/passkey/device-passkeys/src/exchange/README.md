@@ -7,7 +7,7 @@ Internal module of `device-passkeys`: how its routes meet a request and refuse i
 - Answers and records a refusal. Asks whether a subject holds a second factor.
 
 ## Not here
-- What each route does, and which failure gets which answer (`registration`). The proof (`proof`). The passkey asserted beside it (`assertion`).
+- What each route does, and which failure gets which answer (`registration`, `removal`). The proof (`proof`). The passkey asserted beside it (`assertion`).
 
 ## Offers
 - `exchangeIn` (the build context, the reading of second factors, or none where the app keeps none) → `route`, `refusing` (a refusal event → what records a refusal as it, and answers) and `holdsSecondFactor`; `exchangeOver`, the same from its parts.

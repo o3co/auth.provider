@@ -26,7 +26,7 @@ export type ProofAsk =
 	  }
 	/** With no challenge beside it, it must name none. */
 	| { readonly purpose: "registration-options"; readonly challenge: string | undefined }
-	| { readonly purpose: "registration"; readonly challenge: string };
+	| { readonly purpose: "registration" | "removal"; readonly challenge: string };
 
 export type DeviceProof =
 	| {

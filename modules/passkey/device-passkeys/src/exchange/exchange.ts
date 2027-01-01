@@ -67,7 +67,7 @@ export function exchangeOver(p: ExchangeParts) {
 		}),
 		/** Records a refusal as `kind`, of the subject where the proof told one, and answers it. */
 		refusing:
-			(kind: "device_passkey.registration.refused") =>
+			(kind: "device_passkey.registration.refused" | "device_passkey.removal.refused") =>
 			(request: HttpRequest, { status, error, reason }: Refusal, subject?: string) => {
 				record(kind, {
 					...(subject === undefined ? {} : { subject }),

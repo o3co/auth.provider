@@ -128,7 +128,7 @@ export async function serve(
 	stop = () => app.stop(1000);
 	const base = `http://127.0.0.1:${app.get(listening).port()}/oauth/device-passkeys`;
 	const send = async (
-		path: "registration/options" | "registration/verify",
+		path: "registration/options" | "registration/verify" | "removal",
 		body: unknown,
 		source = "198.51.100.1",
 	): Promise<Answer> => {
