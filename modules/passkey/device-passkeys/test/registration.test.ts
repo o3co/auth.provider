@@ -1,221 +1,26 @@
-import { createHash } from "node:crypto";
-import { auditStandIn } from "@mod/audit/testing";
-import { listening } from "@mod/http";
-import http from "@mod/http/module";
-import { httpConfig } from "@mod/http/testing";
-import httpServer from "@mod/http-server/module";
-import { type SignerProofs, signerProofs } from "@mod/jwt-bearer";
-import { assemble, defineModule, kernelConfig, Unavailable } from "@mod/kernel";
-import { quietRuntime } from "@mod/kernel/testing";
-import { passkeys, passkeyWitnessing, registrations } from "@mod/passkeys";
-import passkeysModule from "@mod/passkeys/module";
-import { passkeysConfig } from "@mod/passkeys/testing";
-import { rateLimitStandIn } from "@mod/rate-limit/testing";
-import { type SenderBindings, senderBinding } from "@mod/sender-binding";
-import { simulatedStore } from "@mod/store/testing";
-import { subjectRevocation } from "@mod/subject-revocation";
-import { subjectRevocationStandIn } from "@mod/subject-revocation/testing";
-import webauthn from "@mod/webauthn/module";
+import { passkeys, registrations } from "@mod/passkeys";
 import {
 	type CreationOptions,
 	type RequestOptions,
 	softwareAuthenticator,
-	testOrigin,
-	webauthnConfig,
 } from "@mod/webauthn/testing";
-import webauthnStore from "@mod/webauthn-store/module";
-import { afterEach, describe, expect, it } from "vitest";
-import { secondFactorHolding } from "../src/contract.ts";
-import devicePasskeys from "../src/module.ts";
-
-const phones = "https://phones.example";
-const page = { origin: testOrigin };
-const digest = (signer: string) =>
-	createHash("sha256")
-		.update(JSON.stringify([phones, signer]))
-		.digest("base64url");
-
-let stop = async () => {};
-afterEach(() => stop());
-
-/** A proof as the scripted `signerProofs` reads it: who signs it, and what it says. */
-const signed = (claims: Record<string, unknown>, signer = "phone-1", subject = "alice") =>
-	JSON.stringify({ signer, subject, claims });
-
-type Verify = SignerProofs["verify"];
-type Answer = { status: number; headers: Headers; body: Record<string, unknown> };
-
-async function serve(
-	section: Record<string, unknown> = {},
-	{
-		keepsFactors = true,
-		passkeys: kept = {},
-	}: { keepsFactors?: boolean; passkeys?: Parameters<typeof passkeysConfig>[0] } = {},
-) {
-	let now = 1_800_000_000_000;
-	const store = simulatedStore();
-	const recorded = auditStandIn();
-	const asked: Parameters<Verify>[1][] = [];
-	const state = {
-		trusted: true,
-		down: undefined as "devices" | "factors" | "holding" | undefined,
-		/** The subjects that hold a second factor. */
-		factors: new Set<string>(),
-		/** Whether the passkey witness's mark cannot be set for a registration. */
-		unmarked: false,
-	};
-	const standIns = defineModule({ name: "stand-ins", replicaSafe: false, takes: [] }, (m) => [
-		m.provide(signerProofs).by(() => ({
-			proving: () => ({ kind: "proving" }),
-			verify: async (proof, ask) => {
-				asked.push(ask);
-				if (state.down === "devices") throw new Unavailable("jwt-bearer");
-				if (!state.trusted) return { kind: "invalid", reason: "untrusted signer" };
-				return { kind: "proved", entry: phones, hardware: true, ...JSON.parse(proof) };
-			},
-		})),
-		m
-			.provide(senderBinding)
-			.by(() => ({ provesKeys: () => true }) as Partial<SenderBindings> as SenderBindings),
-		m.contribute(passkeyWitnessing).by(() => ({
-			settle: async (_subject, at, holds) => {
-				const unset = state.unmarked && at === "registration";
-				if (unset || state.down === "holding") throw new Unavailable("passkey-witness");
-				return holds();
-			},
-			emptied: async () => {},
-		})),
-		...(keepsFactors
-			? [
-					m.contribute(secondFactorHolding).by(() => ({
-						declaredBy: "stand-ins",
-						held: async (subject) => {
-							if (state.down === "factors") throw new Unavailable("mfa");
-							return state.factors.has(subject);
-						},
-					})),
-				]
-			: []),
-	]);
-	const app = await assemble({
-		modules: [
-			http,
-			httpServer,
-			rateLimitStandIn,
-			subjectRevocationStandIn,
-			store.module,
-			webauthnStore,
-			webauthn,
-			passkeysModule,
-			recorded.module,
-			standIns,
-			devicePasskeys,
-		],
-		config: {
-			...kernelConfig(),
-			...httpConfig({ "public-origin": testOrigin, "trusted-proxies": ["127.0.0.1"] }),
-			...webauthnConfig(),
-			...passkeysConfig(kept),
-			"device-passkeys": { issuers: [phones], ...section },
-		},
-		runtime: quietRuntime({ clock: { now: () => now } }),
-	});
-	await app.start();
-	stop = () => app.stop(1000);
-	const base = `http://127.0.0.1:${app.get(listening).port()}/oauth/device-passkeys/registration`;
-	const send = async (
-		path: "options" | "verify",
-		body: unknown,
-		source = "198.51.100.1",
-	): Promise<Answer> => {
-		const res = await fetch(`${base}/${path}`, {
-			method: "POST",
-			headers: {
-				"content-type": "application/json",
-				"x-forwarded-proto": "https",
-				"x-forwarded-for": source,
-			},
-			body: JSON.stringify(body),
-		});
-		return { status: res.status, headers: res.headers, body: (await res.json()) as never };
-	};
-	const listed = async (subject = "alice") =>
-		(await app.get(registrations).listed(subject)).map(({ id }) => id);
-	const asking = { purpose: "registration-options" };
-	/** Creation options, asked by a device alone or with an assertion. */
-	const options = (assertion?: unknown, challenge?: string, signer?: string, subject?: string) =>
-		send("options", {
-			device_proof: signed({ ...asking, ...(challenge ? { challenge } : {}) }, signer, subject),
-			...(assertion ? { assertion } : {}),
-		});
-	/** Creates a passkey by the options answered, and sends it with the device's proof. */
-	const verify = (
-		{ body }: Answer,
-		authenticator = softwareAuthenticator(),
-		{
-			signer = "phone-1",
-			subject = "alice",
-			claims = {} as Record<string, unknown>,
-			more = {},
-		} = {},
-	) => {
-		const made = body.options as CreationOptions;
-		const named = { purpose: "registration", challenge: made.challenge, ...claims };
-		return send("verify", {
-			device_proof: signed(named, signer, subject),
-			response: authenticator.create(made, page),
-			...more,
-		});
-	};
-	return {
-		...{ app, store, state, asked, events: recorded.events, send, listed, options, verify },
-		revoke: () => app.get(subjectRevocation).revoke("alice"),
-		advance: (ms: number) => {
-			now += ms;
-		},
-	};
-}
-type Served = Awaited<ReturnType<typeof serve>>;
-
-/** Registers a first passkey from a device, and answers the authenticator that holds it. */
-async function registered(s: Served, authenticator = softwareAuthenticator()) {
-	expect((await s.verify(await s.options(), authenticator)).status).toBe(200);
-	return authenticator;
-}
-
-/** What the subject's passkey asserts for the challenge a device is asked to come back with. */
-async function asserted(s: Served, by: ReturnType<typeof softwareAuthenticator>, signer?: string) {
-	const { status, body } = await s.options(undefined, undefined, signer);
-	expect([status, body.kind]).toEqual([200, "assertion"]);
-	const given = body.options as RequestOptions;
-	return { assertion: by.get(given, page), challenge: given.challenge };
-}
-
-/** Runs `landing` as `passkeys` writes the record, after its first ask, and answers whether it ran. */
-const during = (s: Served, landing: () => Promise<void> | void) => {
-	let landed = false;
-	const once = async () => {
-		if (landed) return;
-		landed = true;
-		await landing();
-	};
-	s.store.beforeNext("putIfAbsent", "webauthn-store.credentials", once);
-	s.store.beforeNext("batchAcross", "webauthn-store.credentials", once);
-	return () => landed;
-};
-
-/** What was answered, whole: a refusal tells no more than its word. */
-const answered = ({ status, body }: Answer) => ({ status, body });
-const unproved = { status: 401, body: { error: "invalid_device_proof" } };
-const refusals = (s: Served) =>
-	s.events
-		.filter(({ kind }) => kind === "device_passkey.registration.refused")
-		.map(({ subject, attributes }) => ({ subject, attributes }));
-/** A refusal as recorded: of the subject once the proof told one. */
-const refusedFor = (reason: string, subject?: string) => ({
-	subject,
-	attributes: { reason, source: "198.51.100.1" },
-});
+import { describe, expect, it } from "vitest";
+import {
+	answered,
+	asserted,
+	digest,
+	during,
+	page,
+	phones,
+	refusals,
+	refusedFor,
+	registered,
+	type Served,
+	serve,
+	signed,
+	stopped,
+	unproved,
+} from "./serving.ts";
 
 describe("a first passkey from a device", () => {
 	it("is registered on the device's proof alone, kept as registered on that device", async () => {
@@ -353,7 +158,7 @@ describe("a later passkey from a device", () => {
 			s.store.beforeNext("get", "webauthn-store.subjects", before);
 			const options = await s.options(assertion, challenge);
 			if (landings === read) expect(answered(options), String(read)).toEqual(unproved);
-			await stop();
+			await stopped();
 		}
 		expect(landings).toBeGreaterThan(1);
 	});
@@ -378,7 +183,9 @@ describe("a device proof at the registration routes", () => {
 		["a challenge where no assertion is sent", { purpose: "registration-options", challenge }],
 	])("is refused at options where it names %s", async (_, claims) => {
 		const s = await serve();
-		expect(answered(await s.send("options", { device_proof: signed(claims) }))).toEqual(unproved);
+		expect(
+			answered(await s.send("registration/options", { device_proof: signed(claims) })),
+		).toEqual(unproved);
 		expect(refusals(s)).toEqual([refusedFor("another_use")]);
 	});
 
@@ -533,7 +340,7 @@ describe("keeping the passkey", () => {
 		const response = softwareAuthenticator();
 		const options = await s.options(undefined, undefined, "phone-b", "bob");
 		const made = options.body.options as CreationOptions;
-		const conflict = await s.send("verify", {
+		const conflict = await s.send("registration/verify", {
 			device_proof: signed(
 				{ purpose: "registration", challenge: made.challenge },
 				"phone-b",
@@ -547,16 +354,16 @@ describe("keeping the passkey", () => {
 });
 
 describe("the registration routes", () => {
-	it.each<["options" | "verify", Record<string, unknown>]>([
-		["options", {}],
-		["options", { device_proof: 7 }],
-		["options", { device_proof: "p", assertion: "a" }],
-		["options", { device_proof: "p", assertion: null }],
-		["options", { device_proof: "p", assertion: { id: "a" } }],
-		["verify", { response: {} }],
-		["verify", { device_proof: "p" }],
-		["verify", { device_proof: "p", response: [] }],
-		["verify", { device_proof: "p", response: {} }],
+	it.each<["registration/options" | "registration/verify", Record<string, unknown>]>([
+		["registration/options", {}],
+		["registration/options", { device_proof: 7 }],
+		["registration/options", { device_proof: "p", assertion: "a" }],
+		["registration/options", { device_proof: "p", assertion: null }],
+		["registration/options", { device_proof: "p", assertion: { id: "a" } }],
+		["registration/verify", { response: {} }],
+		["registration/verify", { device_proof: "p" }],
+		["registration/verify", { device_proof: "p", response: [] }],
+		["registration/verify", { device_proof: "p", response: {} }],
 	])("answer a malformed request to %s 400, no key asked for: %j", async (path, body) => {
 		const s = await serve();
 		expect(await s.send(path, body)).toMatchObject({
@@ -596,7 +403,7 @@ describe("the registration routes", () => {
 		expect(limited).toMatchObject({ status: 429, body: { error: "rate_limited" } });
 		expect(Number(limited.headers.get("retry-after"))).toBeGreaterThan(0);
 		const body = { device_proof: signed({ purpose: "registration-options" }) };
-		expect((await s.send("options", body, "198.51.100.2")).status).toBe(200);
+		expect((await s.send("registration/options", body, "198.51.100.2")).status).toBe(200);
 		s.advance(9_999);
 		expect((await s.options()).status).toBe(429);
 		s.advance(1);

@@ -7,10 +7,10 @@ Internal module of `device-passkeys`: registering a passkey from a device-ID sig
 - Asks a passkey the subject already holds, and refuses a subject holding a second factor.
 
 ## Not here
-- The proof (`proof`). The passkeys, their challenges and the limit per subject: `passkeys`. The ceremony: `webauthn`. Registering from a session: `passkey-registration`. Who holds a second factor: the package's `secondFactorHolding`.
+- The proof (`proof`). The passkeys, their challenges and the limit per subject: `passkeys`. The ceremony: `webauthn`. Registering from a session: `passkey-registration`. How a route meets a request and refuses it: `exchange`. The passkey asserted: `assertion`. Who holds a second factor: the package's `secondFactorHolding`.
 
 ## Offers
-- `registrationIn` (the build context, the check of a proof, the reading of second factors, or none where the app keeps none) → the two routes; `registrationRoutes`, the same from its parts. Both take JSON and read no cookie.
+- `registrationIn` (the build context, the check of a proof, the exchange, the assertions) → the two routes; `registrationRoutes`, the same from its parts.
 - `POST /oauth/device-passkeys/registration/options`: `{device_proof, assertion?}` → `{"kind": "creation", "options"}`, or `{"kind": "assertion", "options"}` where the subject holds a passkey and none was asserted. The proof's `purpose` is `registration-options`, and its `challenge` the assertion's, or absent beside none.
 - `POST /oauth/device-passkeys/registration/verify`: `{device_proof, response, nickname?}` → `{credentialId, transports?, backedUp}`. The proof's `purpose` is `registration`, and its `challenge` the one `response` answers.
 
@@ -35,4 +35,4 @@ Before them stand `http`'s own answers to a body that is no JSON object and `rat
 - Each registration is recorded with its device's digest and whether the subject held no other when it was sent in, which two at once may both say; each refusal of the proof, or of what follows it, with one word from a fixed list, and the subject once the proof told it.
 
 ## Depends on
-- `audit`, `http`, `labels`, `passkeys`, `rate-limit`, `request-source`, `subject-revocation`, `webauthn` (the challenge a response answers), `kernel` (the build context); the package's `proof`, registrar, contract, audit events and section
+- `audit`, `http`, `labels`, `passkeys`, `subject-revocation`, `webauthn` (the challenge a response answers), `kernel` (the build context); the package's `exchange`, `assertion`, `proof`, registrar, audit events and section

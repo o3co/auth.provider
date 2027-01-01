@@ -3,7 +3,7 @@
 ## Responsibilities
 - Owns what a device-bound login is, as the first invariant says, and adds `hwk` to its amr: it judges the device proof a passkey login's request holds beside the assertion.
 - Registers passkeys from a device-ID sign-in, each kept as registered on its device.
-- Internal modules, each as its own card says: `proof`, `evidence` and `registration`.
+- Internal modules, each as its own card says: `proof`, `evidence`, `exchange`, `assertion` and `registration`.
 
 ## Not here
 - Which signers are devices' and what keys they hold: the ledger's, told through `jwt-bearer`, whose `signerProofs` verifies the proof.

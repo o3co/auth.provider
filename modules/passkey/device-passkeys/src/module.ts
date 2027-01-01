@@ -2,8 +2,10 @@ import { routes } from "@mod/http";
 import { signerProofs, signerProofTypes } from "@mod/jwt-bearer";
 import { contract, defineModule } from "@mod/kernel";
 import { passkeyEvidence } from "@mod/webauthn-login";
+import { assertionsIn, assertionTakes } from "./assertion/assertion.ts";
 import { deviceProofType, type SecondFactorHolding, secondFactorHolding } from "./contract.ts";
 import { deviceEvidenceIn, evidenceTakes } from "./evidence/evidence.ts";
+import { exchangeIn, exchangeTakes } from "./exchange/exchange.ts";
 import { provingWith } from "./proof/proof.ts";
 import { registrationIn, registrationTakes } from "./registration/registration.ts";
 import { secondFactorRefusals } from "./second-factors.ts";
@@ -19,7 +21,13 @@ export default defineModule(
 		name: "device-passkeys",
 		section,
 		replicaSafe: true,
-		takes: [secondFactorHolding, ...evidenceTakes, ...registrationTakes],
+		takes: [
+			secondFactorHolding,
+			...evidenceTakes,
+			...exchangeTakes,
+			...assertionTakes,
+			...registrationTakes,
+		],
 	},
 	(m) => [
 		m.contribute(signerProofTypes).by(() => ({ typ: deviceProofType })),
@@ -50,7 +58,9 @@ export default defineModule(
 			m.contribute(routes).by(async (c) => {
 				const prove = provingWith(await c.get(signerProofs), c.section);
 				const { held } = await c.get(secondFactors);
-				return (await registrationIn(c, prove, held))[name];
+				return (await registrationIn(c, prove, await exchangeIn(c, held), await assertionsIn(c)))[
+					name
+				];
 			}),
 		),
 	],
