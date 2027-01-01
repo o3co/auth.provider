@@ -168,6 +168,11 @@ export const coverage: Coverage = {
 				"`discouraged`: the authenticator is not asked to verify its user, so whoever holds it passes",
 		},
 		{
+			key: "jwt-bearer.issuers.<i>.sender-proves-signer-key",
+			weakens:
+				"`false`, for an issuer whose signers each have keys of their own: whoever holds an assertion not yet used gets its token by a public client that takes it; warned at every start, and at each token issued so",
+		},
+		{
 			key: "device-passkeys.second-factors",
 			weakens:
 				"`none`: said of an app that keeps second factors, a subject holding one registers passkeys by a device's key alone, or with a passkey it holds; warned at every start",
