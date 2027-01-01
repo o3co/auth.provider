@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { isUnavailable } from "@mod/kernel";
-import { type Credential, challengeOf } from "@mod/webauthn";
+import { type Credential, challengeOf, type Verification } from "@mod/webauthn";
 import {
 	type CreationOptions,
 	testCeremonies as ceremoniesFor,
@@ -24,7 +24,11 @@ const at = { origin: testOrigin };
 const rp = { id: "rp.example", name: "RP", origins: [testOrigin], topOrigins: [], timeoutMs: 1000 };
 
 /** Passkeys over memory stores, at a clock the test moves; `sam` holds one made by `authenticator`. */
-async function kept(authenticator = softwareAuthenticator(), storeNow?: () => number) {
+async function kept(
+	authenticator = softwareAuthenticator(),
+	storeNow?: () => number,
+	verification: Verification = "preferred",
+) {
 	let now = 1_000;
 	const stores = memoryStores(storeNow ?? (() => now));
 	const ceremonies = ceremoniesFor(
@@ -34,7 +38,7 @@ async function kept(authenticator = softwareAuthenticator(), storeNow?: () => nu
 	);
 	const records = keptPasskeys(stores.passkeys, writeToken);
 	const challenges = keptChallenges(stores.challenges, () => now, 120_000);
-	const passkeys = passkeysOver({ ceremonies, records, challenges, verification: "preferred" });
+	const passkeys = passkeysOver({ ceremonies, records, challenges, verification });
 	const handle = await records.handleFor("sam", randomBytes(32).toString("base64url"));
 	const { options, challenge } = ceremonies.creation({ handle, name: "sam" }, [], "preferred");
 	const made = await ceremonies.attest(
@@ -56,6 +60,27 @@ async function kept(authenticator = softwareAuthenticator(), storeNow?: () => nu
 	};
 	return { stores, records, passkeys, ceremonies, credential, answer, authenticator, advance };
 }
+
+it.each<Verification>(["discouraged", "preferred"])(
+	"requires user verification where its requester asks it, over a section saying %s, and still tells whether it was done",
+	async (verification) => {
+		const { passkeys, authenticator } = await kept(undefined, undefined, verification);
+		const asked = await passkeys.challenge(app, { userVerification: "required" });
+		expect(asked.options).toMatchObject({ userVerification: "required" });
+		const verified = authenticator.get(asked.options as RequestOptions, at);
+		expect(await passkeys.assert(verified, app)).toMatchObject({ userVerified: true });
+		// Asked by options alone: an answer without it is still this contract's to tell, not to refuse.
+		const again = (await passkeys.challenge(app, { userVerification: "required" })).options;
+		const unasked = { ...(again as RequestOptions), userVerification: "discouraged" };
+		expect(await passkeys.assert(authenticator.get(unasked, at), app)).toMatchObject({
+			kind: "asserted",
+			userVerified: false,
+		});
+		expect((await passkeys.challenge(app)).options).toMatchObject({
+			userVerification: verification,
+		});
+	},
+);
 
 it("asks the same of everyone, and asserts the passkey's subject with when it was challenged", async () => {
 	const { passkeys, answer, records, credential } = await kept();

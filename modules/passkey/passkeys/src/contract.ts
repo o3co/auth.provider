@@ -22,8 +22,15 @@ export interface Registrar {
 
 /** Assertions by the discoverable passkeys this package keeps. Throws Unavailable when the store cannot tell. */
 export interface Passkeys {
-	/** The same for everyone: reads nothing and lists no credential. Only `requester` redeems it. */
-	challenge(requester: Requester): Promise<{ readonly options: unknown }>;
+	/**
+	 * The same for everyone: reads nothing and lists no credential. Only `requester` redeems it.
+	 * `asked` has the options require user verification, whatever the section says; whoever needs it
+	 * still reads `userVerified` in the answer.
+	 */
+	challenge(
+		requester: Requester,
+		asked?: { readonly userVerification?: "required" },
+	): Promise<{ readonly options: unknown }>;
 	/** `requester` is who redeems: a challenge made for another is refused as `challenge`. */
 	assert(
 		response: unknown,
