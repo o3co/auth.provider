@@ -425,7 +425,7 @@ While the ledger cannot answer, every password login outside the exempt group an
 
 **Setting it up.**
 
-1. In `jwt-bearer.issuers`, the devices' issuer has `subject = linked` and its `upstream`; `signer-keys-http` names the same `issuer` and the ledger's `keys-url`. The ledger gives each device a signer of its own, and answers `"storage": "hardware"` only where it checked every key of the answer as it was enrolled.
+1. In `jwt-bearer.issuers`, the devices' issuer has `subject = linked` and its `upstream`; `signer-keys-http` names the same `issuer` and the ledger's `keys-url`. The ledger gives each device a signer of its own, and answers `"storage": "hardware"` only where it checked every key of the answer as it was enrolled. The app makes each assertion's `jti` of 128 bits or more at random, never a counter or a time: the devices of one issuer share one record of used `jti`s, and an assertion whose `jti` another device used is refused.
 2. The user ledger finds a user by the linked signer and by subject: over HTTP, set `users-http.upstream-url` and `users-http.subject-url`.
 3. Compose `device-passkeys` and `dpop`, and name the issuer in `device-passkeys.issuers`.
 4. Where the app keeps second factors, compose `device-passkeys-mfa` beside `mfa`. Where it keeps none, set `device-passkeys.second-factors = none`. Boot is refused until one of the two is so.
