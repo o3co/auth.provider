@@ -14,7 +14,7 @@
 		"@mod/kernel": "workspace:*",
 		"@mod/outbound": "workspace:*",
 		"@mod/public-keys": "workspace:*",
-		"jose": "6.2.15",
+		"jose": "6.3.1",
 		"zod": "4.6.7"
 	},
 	"devDependencies": {
