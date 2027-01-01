@@ -19,7 +19,6 @@ const setUp = (part: PasskeyPart): NewPart => ({
 		"@mod/passkey-registration",
 		...(part.login ? ["@mod/webauthn-login"] : []),
 		...(part.device ? ["@mod/device-passkeys"] : []),
-		...(part.device?.readsFactors ? ["@mod/device-passkeys-mfa"] : []),
 		...(part.secondFactor ? ["@mod/mfa-webauthn"] : []),
 		...(part.session ? ["@mod/login-passkey"] : []),
 		...(part.session?.witness ? ["@mod/passkey-witness-http", "@mod/passkey-witnessing"] : []),
@@ -64,6 +63,9 @@ const setUp = (part: PasskeyPart): NewPart => ({
 					"device-passkeys": {
 						issuers: [part.device.issuer],
 						...(part.device.secondFactors ? { "second-factors": part.device.secondFactors } : {}),
+						...(part.device.verifiedUser === undefined
+							? {}
+							: { "hwk-requires-user-verification": part.device.verifiedUser }),
 					},
 					...(part.device.credential
 						? { "signer-keys-http": { credential: part.device.credential } }

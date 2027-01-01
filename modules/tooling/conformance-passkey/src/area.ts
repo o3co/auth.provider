@@ -25,9 +25,9 @@ export interface PasskeyPart {
 	readonly device?: {
 		readonly issuer: string;
 		readonly credential?: string;
-		/** What the app says of second factors, its default when left out, and whether a reading of them is composed. */
+		/** What the app says of second factors, and whether `hwk` needs a verified user; the target's defaults when left out. */
 		readonly secondFactors?: "gated" | "none";
-		readonly readsFactors?: boolean;
+		readonly verifiedUser?: boolean;
 	};
 	/** WebAuthn as a second factor, beside the second-factor area's, for the same relying party. */
 	readonly secondFactor?: boolean;
