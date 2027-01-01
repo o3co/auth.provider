@@ -47,8 +47,8 @@ const userOf = (name: string) => ({
 	new: device(`${name}-new`),
 });
 const [alice, bob, carol] = [userOf("alice"), userOf("bob"), userOf("carol")];
-const [dave, erin] = [userOf("dave"), userOf("erin")];
-const everyone = [alice, bob, carol, dave, erin];
+const [dave, erin, frank] = [userOf("dave"), userOf("erin"), userOf("frank")];
+const everyone = [alice, bob, carol, dave, erin, frank];
 const linked = (subject: string, { signer }: Device) => ({
 	identifier: signer,
 	password,
@@ -247,6 +247,21 @@ function calls(base: () => string) {
 		});
 		return { key, answer };
 	};
+	/** Asks a handset to use a passkey the subject holds, as its options answer. */
+	const asserting = async (by: Device, key: Authenticator) => {
+		const asked = await registrationOptions(by);
+		expect(asked).toMatchObject({ status: 200, body: { kind: "assertion" } });
+		return { key, options: asked.body.options as RequestOptions };
+	};
+	/** Removes the passkey used on a handset. */
+	const removedFrom = async (by: Device, used: Awaited<ReturnType<typeof asserting>>) =>
+		post("/oauth/device-passkeys/removal", {
+			device_proof: await deviceProof(by, {
+				purpose: "removal",
+				challenge: used.options.challenge,
+			}),
+			assertion: used.key.get(used.options, at),
+		});
 	/** A subject's first passkey, registered on the handset. */
 	const registeredOn = async (by: Device, kept = softwareAuthenticator()) => {
 		const offered = await registrationOptions(by);
@@ -314,7 +329,7 @@ function calls(base: () => string) {
 		return { status: res.status, body: (await res.json()) as Record<string, unknown> };
 	};
 	return {
-		...{ registrationOptions, registrationVerify, registeredOn },
+		...{ registrationOptions, registrationVerify, registeredOn, asserting, removedFrom },
 		...{ signedIn, registeredInBrowser, login, assertionLogin },
 	};
 }
@@ -412,14 +427,9 @@ describe.runIf(areaTarget().can("passkey-device-proof"))("a passkey beside a dev
 
 	it("is registered on a further device by using one the subject holds, asked for by that device", async () => {
 		const first = await c.registeredOn(carol.old);
-		const askedBy = async (by: Device) => {
-			const asked = await c.registrationOptions(by);
-			expect(asked).toMatchObject({ status: 200, body: { kind: "assertion" } });
-			return { key: first, options: asked.body.options as RequestOptions };
-		};
-		const elsewhere = await c.registrationOptions(carol.new, await askedBy(carol.old));
+		const elsewhere = await c.registrationOptions(carol.new, await c.asserting(carol.old, first));
 		expect(elsewhere).toEqual({ status: 401, body: { error: "invalid_device_proof" } });
-		const offered = await c.registrationOptions(carol.new, await askedBy(carol.new));
+		const offered = await c.registrationOptions(carol.new, await c.asserting(carol.new, first));
 		expect(offered).toMatchObject({ status: 200, body: { kind: "creation" } });
 		const { key, answer } = await c.registrationVerify(carol.new, offered);
 		expect(answer.status).toBe(200);
@@ -438,6 +448,19 @@ describe.runIf(areaTarget().can("passkey-device-proof"))("a passkey beside a dev
 		expect(removed.status).toBe(200);
 		expect(level(await c.login(synced, erin.new))).toEqual(refused);
 		expect(level(await c.login(await c.registeredOn(erin.new), erin.new))).toEqual(deviceBound);
+	});
+
+	it("moves to a new device with no browser: the one synced there is used to remove it, and another registered", async () => {
+		const synced = await c.registeredOn(frank.old);
+		const used = await c.asserting(frank.new, synced);
+		// Asked for by the new device, it is removed by no other.
+		const refusal = { status: 401, body: { error: "invalid_device_proof" } };
+		expect(await c.removedFrom(frank.old, used)).toEqual(refusal);
+		expect(level(await c.login(synced, frank.new))).toEqual(passkeyAlone);
+		const again = await c.asserting(frank.new, synced);
+		expect(await c.removedFrom(frank.new, again)).toEqual({ status: 200, body: {} });
+		expect(level(await c.login(synced, frank.new))).toEqual(refused);
+		expect(level(await c.login(await c.registeredOn(frank.new), frank.new))).toEqual(deviceBound);
 	});
 
 	it("registers nothing while the ledger cannot answer", async () => {
@@ -468,6 +491,15 @@ describe.runIf(areaTarget().can("passkey-device-proof"))(
 			const notAllowed = { status: 403, body: { error: "not_allowed" } };
 			expect(await c.registrationOptions(bob.old)).toEqual(notAllowed);
 			expect((await c.registrationVerify(bob.old, offered)).answer).toEqual(notAllowed);
+		});
+
+		it("is not removed from a device once its subject holds a second factor", async () => {
+			const key = await c.registeredOn(carol.old);
+			const used = await c.asserting(carol.old, key);
+			await s.enrol("carol");
+			const notAllowed = { status: 403, body: { error: "not_allowed" } };
+			expect(await c.removedFrom(carol.old, used)).toEqual(notAllowed);
+			expect((await c.login(key, carol.old)).status).toBe(200);
 		});
 
 		it("counts as any other at a browser login, a second factor included", async () => {
