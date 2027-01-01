@@ -21,13 +21,27 @@ export interface Signer {
 	readonly kid: string | undefined;
 }
 
-/** One issuer's signers: the verifier for an assertion's signer, picked before anything is verified. */
+/** What a signer's assertions are verified by. */
+export interface SignerReading {
+	readonly verifier: Verifier;
+	/** The thumbprints (RFC 7638, SHA-256) of the keys that are this signer's own; none where no key is told to be. */
+	readonly own: readonly string[];
+}
+
+/** One issuer's signers: what reads an assertion's signer, picked before anything is verified. */
 export interface Signers {
 	/** Whether a signer's subject is its signing key's JWK thumbprint. */
 	readonly thumbprint: boolean;
 	/** None where no key is known for the signer; throws Unavailable where that cannot be told. */
-	verifierFor(signer: Signer): Promise<Verifier | undefined>;
+	readingFor(signer: Signer): Promise<SignerReading | undefined>;
 }
+
+/**
+ * Whether an issuer's signers each have keys of their own: their subject names their key, or the
+ * keys are contributed by a module that declares so.
+ */
+export const eachSignersOwn = (thumbprint: boolean, contributed: SignerKeys | undefined) =>
+	thumbprint || contributed?.perSigner === true;
 
 const thumbprintOf = (jwk: SignerKey) => keyThumbprint(jwk).catch(() => undefined);
 
@@ -39,22 +53,23 @@ export async function writtenSigners(
 	thumbprint: boolean,
 ): Promise<Signers> {
 	if (!thumbprint) {
-		const verifier = jwt.verifierOf({ pem: keys }, policy);
-		return { thumbprint, verifierFor: async () => verifier };
+		const reading = { verifier: jwt.verifierOf({ pem: keys }, policy), own: [] };
+		return { thumbprint, readingFor: async () => reading };
 	}
-	const byThumbprint = new Map<string, Verifier>();
+	const byThumbprint = new Map<string, SignerReading>();
 	for (const key of keys) {
 		const read = publicPem(key.pem);
 		const own = read && (await keyThumbprint(read).catch(() => undefined));
-		if (own) byThumbprint.set(own, jwt.verifierOf({ pem: [key] }, policy));
+		if (own)
+			byThumbprint.set(own, { verifier: jwt.verifierOf({ pem: [key] }, policy), own: [own] });
 	}
-	return { thumbprint, verifierFor: async (signer) => byThumbprint.get(signer.lookup) };
+	return { thumbprint, readingFor: async (signer) => byThumbprint.get(signer.lookup) };
 }
 
 /** A key set fetched from its URL. */
 export function fetchedSigners(jwt: ExternalJwt, jwks: JwksSource, policy: Policy): Signers {
-	const verifier = jwt.verifierOf({ jwks }, policy);
-	return { thumbprint: false, verifierFor: async () => verifier };
+	const reading = { verifier: jwt.verifierOf({ jwks }, policy), own: [] };
+	return { thumbprint: false, readingFor: async () => reading };
 }
 
 type SignerKeysAnswer = Extract<Awaited<ReturnType<SignerKeys["keysOf"]>>, { kind: "keys" }>;
@@ -64,7 +79,8 @@ const taken = (given: unknown): given is readonly SignerAlgorithm[] =>
 
 /**
  * The verifier over the keys a module contributes for a signer, the subject checked against the
- * verified one, and the answer they came in; none where it has none to verify with. With `holds`, only keys it takes by their thumbprint.
+ * verified one, the answer they came in and which are the signer's own; none where it has none to
+ * verify with. With `holds`, only keys it takes by their thumbprint.
  */
 export async function contributedKeys(
 	jwt: ExternalJwt,
@@ -73,7 +89,7 @@ export async function contributedKeys(
 	thumbprint: boolean,
 	{ lookup, expectedSub, kid }: Signer,
 	holds?: (thumbprint: string) => boolean,
-): Promise<{ readonly verifier: Verifier; readonly answer: SignerKeysAnswer } | undefined> {
+): Promise<(SignerReading & { readonly answer: SignerKeysAnswer }) | undefined> {
 	const asked = async () => {
 		try {
 			return await keys.keysOf({ subject: lookup, ...(kid === undefined ? {} : { kid }) });
@@ -87,18 +103,21 @@ export async function contributedKeys(
 		throw new Unavailable("jwt-bearer");
 	}
 	const chosen: SignerKey[] = [];
+	const thumbprints: string[] = [];
+	const theirs = eachSignersOwn(thumbprint, keys);
 	for (const key of answer.keys) {
-		const own = thumbprint || holds ? await thumbprintOf(key) : undefined;
+		const own = theirs || holds ? await thumbprintOf(key) : undefined;
 		if (thumbprint && own !== lookup) continue;
 		if (holds && (own === undefined || !holds(own))) continue;
 		chosen.push(key);
+		if (theirs && own !== undefined) thumbprints.push(own);
 	}
 	// Taken under what both the answer and the issuer's policy take; none, and the keys are no keys.
 	const both = answer.algorithms.filter((a) => policy.algorithms.includes(a));
 	if (chosen.length === 0 || both.length === 0) return undefined;
 	const expect = { ...policy.expect, sub: expectedSub };
 	const verifier = jwt.verifierOf({ inline: chosen }, { ...policy, algorithms: both, expect });
-	return { verifier, answer };
+	return { verifier, answer, own: thumbprints };
 }
 
 /** Keys a module contributes, asked for each assertion. */
@@ -109,6 +128,5 @@ export const contributedSigners = (
 	thumbprint: boolean,
 ): Signers => ({
 	thumbprint,
-	verifierFor: async (signer) =>
-		(await contributedKeys(jwt, keys, policy, thumbprint, signer))?.verifier,
+	readingFor: (signer) => contributedKeys(jwt, keys, policy, thumbprint, signer),
 });

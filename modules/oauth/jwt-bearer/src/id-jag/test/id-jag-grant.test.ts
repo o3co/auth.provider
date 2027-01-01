@@ -206,6 +206,8 @@ const bindingKinds = (dpop: boolean) =>
 			() =>
 				({
 					tokenTypeOf: (member: string) => (dpop && member === "jkt" ? "DPoP" : undefined),
+					provesKey: () => false,
+					provesKeys: () => dpop,
 				}) as unknown as SenderBindings,
 		),
 		...(dpop
@@ -735,10 +737,17 @@ describe("the ID-JAG profile at boot", () => {
 			{ where: at, reason: "the ID-JAG profile needs DPoP composed" },
 		]);
 		expect(await refusedAt([plainEntry], false)).toBe("booted");
+		// Told beside what else is refused, so one start names it all.
+		const asks = { ...plainEntry, "sender-proves-signer-key": true };
+		expect(await refusedAt([jagEntry, asks], false)).toEqual([
+			{ where: at, reason: "the ID-JAG profile needs DPoP composed" },
+			expect.objectContaining({ where: "jwt-bearer.issuers.1.sender-proves-signer-key" }),
+		]);
 	});
 
-	it("is refused beside a thumbprint subject, a self-issued prefix and a client", async () => {
+	it("is refused beside a thumbprint subject, a self-issued prefix, a client and sender-proves-signer-key", async () => {
 		for (const [what, entry] of [
+			["its signer's key asked", { ...jagEntry, "sender-proves-signer-key": true }],
 			[
 				"a thumbprint subject",
 				{ ...jagEntry, "accept-any-subject": undefined, "subject-is-key-thumbprint": true },

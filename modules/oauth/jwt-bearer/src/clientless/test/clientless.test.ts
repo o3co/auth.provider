@@ -26,6 +26,7 @@ const verified = (entry: string, sub: string): Checked => ({
 	sentIssuer: entry,
 	subject: sub,
 	jti: "j",
+	ownKeys: [],
 	expiresAt: 0,
 	header: {},
 	claims: { iss: entry, sub },

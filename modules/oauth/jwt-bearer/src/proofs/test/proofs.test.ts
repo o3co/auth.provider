@@ -80,9 +80,13 @@ async function serve(
 		})),
 		m.contribute(signerProofTypes).by(() => ({ typ })),
 		// What an ID-JAG entry needs composed.
-		m
-			.provide(senderBinding)
-			.by(() => ({ tokenTypeOf: () => "DPoP" }) as Partial<SenderBindings> as SenderBindings),
+		m.provide(senderBinding).by(
+			() =>
+				({
+					tokenTypeOf: () => "DPoP",
+					provesKeys: () => true,
+				}) as Partial<SenderBindings> as SenderBindings,
+		),
 		m.contribute(linkedSubjects).by(() => ({
 			declaredBy: "parts",
 			subjectOf: async (upstream, sub) => {
@@ -296,8 +300,8 @@ describe("a signer's proof", () => {
 		expect(await s.verify(await proof(), { holds: () => false })).toEqual(untrusted);
 	});
 
-	it("proves for an entry with a client as for any other, bound to none", async () => {
-		const s = await serve({ entry: { client: "agents" } });
+	it("proves for an entry with a client, or asking its signer's key of a sender, as for any other, bound to none", async () => {
+		const s = await serve({ entry: { client: "agents", "sender-proves-signer-key": true } });
 		expect(s.proofs.proving(devices)).toEqual({ kind: "proving" });
 		const named = await proof({ client_id: "app" });
 		expect(await s.verify(named)).toMatchObject({

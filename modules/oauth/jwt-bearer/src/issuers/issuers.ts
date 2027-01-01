@@ -16,7 +16,13 @@ import {
 	signerKeys,
 	takenAlgorithms,
 } from "../contract.ts";
-import { contributedSigners, fetchedSigners, type Signers, writtenSigners } from "../signers.ts";
+import {
+	contributedSigners,
+	eachSignersOwn,
+	fetchedSigners,
+	type Signers,
+	writtenSigners,
+} from "../signers.ts";
 
 /** The widest clock skew a setting takes, the section's or an issuer's: 5 minutes, in seconds. */
 export const widestSkewSeconds = 300;
@@ -88,6 +94,12 @@ const narrowing = {
 		.optional()
 		.describe(
 			"This issuer's clock allowance for what is taken, no wider than the section's; a revocation keeps the section's.",
+		),
+	"sender-proves-signer-key": z
+		.boolean()
+		.prefault(false)
+		.describe(
+			"Takes this issuer's assertions only from a request that proves a key of the assertion's signer. For an issuer whose signers each have keys of their own; left false, each start warns.",
 		),
 	profile: z
 		.enum(["rfc7523", "id-jag"])
@@ -188,6 +200,11 @@ const issuerEntry = z
 		message:
 			"an ID-JAG is presented by the confidential client it names: not written beside client",
 		path: ["profile"],
+	})
+	.refine((i) => i.profile !== "id-jag" || !i["sender-proves-signer-key"], {
+		message:
+			"an ID-JAG names the key its client proves: not written beside sender-proves-signer-key",
+		path: ["profile"],
 	});
 
 /** One trusted issuer, as the section gives it. */
@@ -198,7 +215,7 @@ export const issuersSetting = z
 	.array(issuerEntry)
 	.prefault([])
 	.describe(
-		"The trusted issuers: each with its public keys (kid, alg, SPKI PEM), its key set's URL at https on its host, or neither, its keys then contributed at `signerKeys`. An entry's keys are `issuer`; `keys`, or `jwks-uri` with `accept-key-set-elsewhere`, or neither; `subject`, `upstream`, `subject-is-key-thumbprint`, `self-issued-prefix`, `conditions`, `accept-any-subject`, `ceiling`, `max-assertion-lifetime`, `clock-skew`, `profile` and `client`; and `algorithms`, which only an entry without `keys` takes; `jwt-bearer`'s internal module `issuers` says what each takes.",
+		"The trusted issuers: each with its public keys (kid, alg, SPKI PEM), its key set's URL at https on its host, or neither, its keys then contributed at `signerKeys`. An entry's keys are `issuer`; `keys`, or `jwks-uri` with `accept-key-set-elsewhere`, or neither; `subject`, `upstream`, `subject-is-key-thumbprint`, `self-issued-prefix`, `conditions`, `accept-any-subject`, `ceiling`, `max-assertion-lifetime`, `clock-skew`, `sender-proves-signer-key`, `profile` and `client`; and `algorithms`, which only an entry without `keys` takes; `jwt-bearer`'s internal module `issuers` says what each takes.",
 	);
 
 /** A trusted issuer that takes self-issued signers: the prefix of their names, and its place. */
@@ -369,8 +386,9 @@ function anySubjectRefusals(
 	keys: SignerKeys | undefined,
 ): Refusal[] {
 	const accepted = i["accept-any-subject"];
-	const whole = "keys" in i || "jwks-uri" in i || (keys !== undefined && keys.perSigner !== true);
-	const anySigner = i.subject === "as-is" && !i["subject-is-key-thumbprint"] && whole;
+	const told = "keys" in i || "jwks-uri" in i || keys !== undefined;
+	const own = eachSignersOwn(i["subject-is-key-thumbprint"], keys);
+	const anySigner = i.subject === "as-is" && told && !own;
 	const at = `${where}.accept-any-subject`;
 	// A request naming no client has no authentication: conditions, a table or keys narrow it alone.
 	if (accepted && i.client !== undefined)

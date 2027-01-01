@@ -24,6 +24,7 @@ import {
 import { type IssuerEntry, linkedOf, selfIssuedOf } from "../issuers/issuers.ts";
 import { ceilingsOf, keepUntilOf } from "../policy/policy.ts";
 import type { NamesProof } from "../proofs/types.ts";
+import type { Senders } from "../sender/sender.ts";
 import type { Signers } from "../signers.ts";
 import { spentAt } from "../spend.ts";
 
@@ -35,6 +36,7 @@ export interface GrantingParts {
 	readonly ledgers: ReadonlyMap<string, JtiLedger>;
 	readonly delegates: ReadonlyMap<string, DelegatedAssertions>;
 	readonly namesProof: NamesProof;
+	readonly senders: Senders;
 	readonly spent: SpentAssertions;
 	readonly boundaries: Revocations;
 	readonly skewMs: number;
@@ -78,6 +80,7 @@ export function grantingWith(p: GrantingParts): Omit<Grant, "grantType"> {
 		return namesIdJag(assertion) === takesProfile ? undefined : refusedGrant("untrusted signer");
 	};
 	const anotherClient = refusedGrant("assertion is for another client");
+	const unproved = refusedGrant("the request does not prove a key of the assertion's signer");
 	const assertionRequired = {
 		kind: "error",
 		error: "invalid_request",
@@ -221,6 +224,7 @@ export function grantingWith(p: GrantingParts): Omit<Grant, "grantType"> {
 			const entry = entries.get(verified.entry) as IssuerEntry;
 			// Bound to its client first, then held to its conditions, before any subject is looked up or jti spent.
 			if (binding.forAnother(entry, input.client.id)) return anotherClient;
+			if (p.senders.refuses(entry, verified.ownKeys, input.binding)) return unproved;
 			// An ID-JAG, read by its profile's rules, is bound here too: the client it names, the key it names.
 			let idJag: IdJag | undefined;
 			if (entry.profile === "id-jag") {
@@ -258,7 +262,12 @@ export function grantingWith(p: GrantingParts): Omit<Grant, "grantType"> {
 						await spent.save(spentName(checked.sentIssuer, checked.jti), keepUntil - p.now());
 				return told === "replayed" || told === "exists" ? "replayed" : "spent";
 			};
-			return issueFor(input, checked, spend, ceilingsOf(entry), idJag);
+			const outcome = await issueFor(input, checked, spend, ceilingsOf(entry), idJag);
+			const key = p.senders.unprovedAt(entry, verified.ownKeys, input.binding);
+			if (key !== undefined && outcome.kind === "issued") {
+				p.log.warn("jwt-bearer.sender_unproved", { key, client: input.client.id });
+			}
+			return outcome;
 		},
 	};
 }

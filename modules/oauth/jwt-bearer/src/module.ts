@@ -25,6 +25,7 @@ import {
 import { verifierPolicy } from "./policy/policy.ts";
 import { signerProofsIn } from "./proofs/proofs.ts";
 import { proofTypesIn, proofTypesTakes } from "./proofs/types.ts";
+import { sendersIn, sendersTakes } from "./sender/sender.ts";
 
 /** The grant type it serves (RFC 7523). */
 export const jwtBearerGrantType = "urn:ietf:params:oauth:grant-type:jwt-bearer";
@@ -69,7 +70,7 @@ export default defineModule(
 		name: "jwt-bearer",
 		replicaSafe: true,
 		section,
-		takes: (s) => [...takes, ...(profiled(s) ? [senderBinding] : [])],
+		takes: (s) => [...takes, ...(profiled(s) ? [senderBinding] : sendersTakes(s.issuers))],
 	},
 	(m) => [
 		m
@@ -98,28 +99,34 @@ export default defineModule(
 			const policyOf = (i: IssuerEntry) =>
 				verifierPolicy(i, c.section, { issuer: named, tokenEndpoint: url });
 			// An ID-JAG's key is proved by DPoP: unread, a proof would bind nothing and be taken unchecked.
-			if (profiled(c.section) && (await c.get(senderBinding)).tokenTypeOf("jkt") === undefined) {
-				return c.refuseAll(
-					c.section.issuers.flatMap((i, at) =>
-						i.profile === "id-jag"
-							? [
-									{
-										where: `jwt-bearer.issuers.${at}.profile`,
-										reason: "the ID-JAG profile needs DPoP composed",
-									},
-								]
-							: [],
-					),
-				);
-			}
+			const unread =
+				profiled(c.section) && (await c.get(senderBinding)).tokenTypeOf("jkt") === undefined
+					? c.section.issuers.flatMap((i, at) =>
+							i.profile === "id-jag"
+								? [
+										{
+											where: `jwt-bearer.issuers.${at}.profile`,
+											reason: "the ID-JAG profile needs DPoP composed",
+										},
+									]
+								: [],
+						)
+					: [];
 			const trust = await issuersIn(c, c.section, policyOf, jwtBearerGrantType);
 			const delegation = await delegatedIn(c, c.section.issuers, c.section["delegated-issuers"]);
 			const proofs = await proofTypesIn(c);
-			const refused = [trust, delegation, proofs].flatMap((t) =>
+			const senders = await sendersIn(c, c.section.issuers);
+			const refused = [trust, delegation, proofs, senders].flatMap((t) =>
 				t.kind === "refused" ? t.refusals : [],
 			);
-			if (trust.kind === "refused" || delegation.kind === "refused" || proofs.kind === "refused")
-				return c.refuseAll(refused);
+			if (
+				unread.length > 0 ||
+				trust.kind === "refused" ||
+				delegation.kind === "refused" ||
+				proofs.kind === "refused" ||
+				senders.kind === "refused"
+			)
+				return c.refuseAll([...unread, ...refused]);
 			// Told at boot by client: each lets a leaked delegated assertion be used once, before its owner.
 			// Only a public client is read for it, and only a delegated issuer's assertion takes it.
 			if (c.section["delegated-issuers"].length > 0) {
@@ -149,6 +156,7 @@ export default defineModule(
 					ledgers: trust.ledgers,
 					delegates: delegation.by,
 					namesProof: proofs.names,
+					senders: senders.senders,
 					spent,
 					boundaries,
 					skewMs,

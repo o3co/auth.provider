@@ -20,7 +20,7 @@ Internal module of `jwt-bearer`: the JWTs a trusted issuer's signers sign for an
 - Signers can prove where their entry is `linked`, is of the `rfc7523` profile, and has its keys contributed, each signer's own (`perSigner`) or named by its thumbprint.
 - A proof is held to its entry's algorithms, lifetime, skew and conditions, to its linked subject and that subject's `sessions` boundary by the section's skew, as an assertion is, and to more: the type asked, the caller's lifetime where shorter, this server's issuer as its one audience, and an `iat`. Its `jti` is not read, and nothing is written.
 - With `holds`, only the keys it takes can verify, and none taken is a refusal, never all.
-- An entry's `client` binds no proof: whoever takes one for a client binds it to that client itself.
+- An entry's `client` binds no proof, and its `sender-proves-signer-key` asks nothing of one: whoever takes a proof binds it to its client and sender itself.
 - A refusal before the signature holds is `untrusted signer`, as an assertion's.
 - Keys are asked anew for each proof, and for none of another type than the one asked.
 

@@ -30,6 +30,7 @@ import { type Narrower, type Outbound, outbound } from "@mod/outbound";
 import outboundModule from "@mod/outbound/module";
 import { memoryRecords } from "@mod/records/testing";
 import secretHashModule from "@mod/secret-hash/module";
+import senderBindingModule from "@mod/sender-binding/module";
 import { simulatedStore } from "@mod/store/testing";
 import { revocations, subjectRevocation } from "@mod/subject-revocation";
 import { laggingRevocation, subjectRevocationStandIn } from "@mod/subject-revocation/testing";
@@ -118,6 +119,7 @@ function assembly(
 			issuerModule,
 			clientsModule,
 			secretHashModule,
+			senderBindingModule,
 			grantCaller,
 			clientAllowanceModule,
 			out,
