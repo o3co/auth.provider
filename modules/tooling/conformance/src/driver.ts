@@ -47,6 +47,8 @@ export interface Launch {
 /** A target draining within the kernel's stop deadline (30 s) is never cut short. */
 const stopGraceMs = 40_000;
 const killWithinMs = 5_000;
+/** How long an ended target's output is read on, where something still holds it open. */
+const outputWithinMs = 2_000;
 
 export function freePort(): Promise<number> {
 	return new Promise((resolve, reject) => {
@@ -87,6 +89,7 @@ export async function launch(spec: Launch, timeoutMs = 30_000): Promise<Started>
 		output += chunk;
 	});
 	const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));
+	const closed = new Promise<void>((resolve) => child.once("close", () => resolve()));
 	// No pid is taken again while a group holds it as its id: a process holding the reaped target's pid means its group has ended.
 	const groupGone = (pid: number) =>
 		(child.exitCode !== null || child.signalCode !== null) && running(pid);
@@ -147,6 +150,8 @@ export async function launch(spec: Launch, timeoutMs = 30_000): Promise<Started>
 		if (child.exitCode !== null || child.signalCode !== null) {
 			// What the target started may outlive it: the group is stopped before the refusal is told.
 			await stop();
+			// An ended target's last words may not be read yet; what it started may hold its output open for good.
+			await Promise.race([closed, pause(outputWithinMs)]);
 			return { kind: "refused", output };
 		}
 		try {
