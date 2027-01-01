@@ -204,7 +204,11 @@ function setUp(part: OauthPart, scene: AreaScene): NewPart {
 				: {}),
 			...(linked[0]
 				? {
-						"signer-keys-http": { issuer: linked[0].issuer, "keys-url": linked[0].linked.keysUrl },
+						"signer-keys-http": {
+							issuer: linked[0].issuer,
+							"keys-url": linked[0].linked.keysUrl,
+							...(linked[0].linked.credential ? { credential: linked[0].linked.credential } : {}),
+						},
 					}
 				: {}),
 			...(ledgered[0]?.jtiLedger
