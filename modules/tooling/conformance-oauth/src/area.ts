@@ -73,7 +73,7 @@ export type TrustedIssuerScene = (
 				readonly credential?: string;
 				readonly thumbprint?: true;
 				readonly selfIssuedPrefix?: string;
-				/** Its assertions taken only from a request proving a key of their signer. */
+				/** Its assertions taken only from a request proving a key of their signer; from any, unsaid. */
 				readonly senderProvesSignerKey?: true;
 			};
 	  }
