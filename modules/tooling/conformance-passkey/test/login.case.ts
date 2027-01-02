@@ -1,4 +1,4 @@
-import { generateKeyPairSync, randomUUID } from "node:crypto";
+import { generateKeyPairSync, type KeyObject, randomUUID } from "node:crypto";
 import { type AreaScene, areaTarget, faultyTarget, sceneOf } from "@mod/conformance";
 import { codeArea } from "@mod/conformance-code";
 import { identityArea } from "@mod/conformance-identity";
@@ -47,6 +47,7 @@ function sceneFor(
 	users: string[],
 	login: { requests: number; windowSeconds: number },
 	session?: PasskeyPart["session"],
+	nonces = false,
 ): AreaScene {
 	return sceneOf(
 		keysArea.part({
@@ -74,6 +75,7 @@ function sceneFor(
 			introspection: true,
 			revocation: true,
 			dpop: true,
+			...(nonces ? { dpopNonce: true } : {}),
 		}),
 		codeArea.part({ refresh: {} }),
 		passkeyArea.part({
@@ -101,6 +103,21 @@ const claimsOf = (jwt: unknown) =>
 		string,
 		unknown
 	>;
+
+/** A DPoP proof by `holder`'s key for the token endpoint. */
+const dpopProof = async (
+	holder: { readonly publicKey: KeyObject; readonly privateKey: KeyObject },
+	claims: Record<string, unknown> = {},
+) =>
+	new SignJWT({
+		htm: "POST",
+		htu: `${issuer}/oauth/token`,
+		iat: Math.floor(Date.now() / 1000),
+		jti: randomUUID(),
+		...claims,
+	})
+		.setProtectedHeader({ alg: "EdDSA", typ: "dpop+jwt", jwk: await exportJWK(holder.publicKey) })
+		.sign(holder.privateKey);
 
 /** The calls a passkey's owner and its clients make to one running target. */
 function calls(base: () => string) {
@@ -295,18 +312,7 @@ describe("H. passkey login: who the assertion names", () => {
 	it("binds the token to the key a DPoP proof shows [rfc9449-5-b] [rfc9449-6.1-a]", async () => {
 		const { authenticator } = await c.register("gus");
 		const holder = generateKeyPairSync("ed25519");
-		const proof = await new SignJWT({
-			htm: "POST",
-			htu: `${issuer}/oauth/token`,
-			iat: Math.floor(Date.now() / 1000),
-			jti: randomUUID(),
-		})
-			.setProtectedHeader({
-				alg: "EdDSA",
-				typ: "dpop+jwt",
-				jwk: await exportJWK(holder.publicKey),
-			})
-			.sign(holder.privateKey);
+		const proof = await dpopProof(holder);
 		const answer = await c.login(
 			"spa",
 			await c.assertion(authenticator, "spa"),
@@ -317,6 +323,35 @@ describe("H. passkey login: who the assertion names", () => {
 		expect(answer.body.token_type).toBe("DPoP");
 		const jkt = await calculateJwkThumbprint(await exportJWK(holder.publicKey), "sha256");
 		expect(claimsOf(answer.body.access_token).cnf).toEqual({ jkt });
+	});
+});
+
+describe("H. passkey login: with DPoP nonces at the token endpoint", () => {
+	const limits = { requests: 100, windowSeconds: 600 };
+	const s = running(sceneFor(["hal"], limits, undefined, true));
+	const c = calls(() => s.at.base);
+
+	it("hands out a nonce before any assertion is sent, so the one sent next is taken at once", async () => {
+		const { authenticator } = await c.register("hal");
+		const holder = generateKeyPairSync("ed25519");
+		const asked = await fetch(`${s.at.base}/oauth/token`, {
+			method: "POST",
+			headers: {
+				...backChannel,
+				"content-type": "application/json",
+				dpop: await dpopProof(holder),
+			},
+			body: JSON.stringify({ grant_type: grantType, client_id: "spa" }),
+		});
+		expect([asked.status, await asked.json()]).toMatchObject([400, { error: "use_dpop_nonce" }]);
+		const nonce = asked.headers.get("dpop-nonce");
+		const answer = await c.login(
+			"spa",
+			await c.assertion(authenticator, "spa"),
+			{},
+			{ dpop: await dpopProof(holder, { nonce }) },
+		);
+		expect([answer.status, answer.body.token_type]).toEqual([200, "DPoP"]);
 	});
 });
 
