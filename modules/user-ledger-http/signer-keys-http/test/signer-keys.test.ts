@@ -420,7 +420,16 @@ describe("signer-keys-http under jwt-bearer", () => {
 						}),
 					}),
 				]),
-				"jwt-bearer": { issuers: [{ issuer: fixedIss, subject: "as-is", ...entry }] },
+				"jwt-bearer": {
+					issuers: [
+						{
+							issuer: fixedIss,
+							subject: "as-is",
+							"sender-proves-signer-key": false,
+							...entry,
+						},
+					],
+				},
 				"signer-keys-http": settings(),
 			},
 			runtime: quietRuntime(),
