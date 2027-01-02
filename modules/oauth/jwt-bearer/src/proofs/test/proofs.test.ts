@@ -47,7 +47,12 @@ const own = await thumbprint(signer.jwk);
 
 type Answer = Awaited<ReturnType<SignerKeys["keysOf"]>>;
 type Ask = Parameters<SignerProofs["verify"]>[1];
-const linked = { issuer: devices, subject: "linked", upstream: "devices" };
+const linked = {
+	issuer: devices,
+	subject: "linked",
+	upstream: "devices",
+	"sender-proves-signer-key": false,
+};
 
 /** The boundaries as a test answers them. */
 const boundariesOf = (given: Revocations) =>

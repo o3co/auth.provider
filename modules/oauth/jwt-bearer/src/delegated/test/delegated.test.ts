@@ -563,12 +563,19 @@ describe("delegated issuers", () => {
 		});
 
 		it("refuses a delegated issuer another way also reads, whatever the order", async () => {
-			const own = { issuer: idp, subject: "as-is", "subject-is-key-thumbprint": true };
+			const anySender = { "sender-proves-signer-key": false };
+			const own = {
+				issuer: idp,
+				subject: "as-is",
+				"subject-is-key-thumbprint": true,
+				...anySender,
+			};
 			const prefixed = {
 				issuer: "https://devices.example",
 				subject: "as-is",
 				"subject-is-key-thumbprint": true,
 				"self-issued-prefix": "https://idp.",
+				...anySender,
 			};
 			const signing = (iss: string) =>
 				defineModule(

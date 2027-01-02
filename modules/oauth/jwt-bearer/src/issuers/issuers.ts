@@ -97,9 +97,10 @@ const narrowing = {
 		),
 	"sender-proves-signer-key": z
 		.boolean()
-		.prefault(false)
+		// Required where the signers' keys are their own, which only the assembly tells: checked there.
+		.optional()
 		.describe(
-			"Takes this issuer's assertions only from a request that proves a key of the assertion's signer. For an issuer whose signers each have keys of their own; left false, each start warns.",
+			"Whether this issuer's assertions are taken only from a request that proves a key of the assertion's signer. Required of an issuer whose signers each have keys of their own, where each start warns of `false`; `true` is refused of any other, and of an ID-JAG's.",
 		),
 	profile: z
 		.enum(["rfc7523", "id-jag"])
